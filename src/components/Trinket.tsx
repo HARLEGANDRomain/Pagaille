@@ -9,7 +9,9 @@ import { variantOf } from '../lib/trinkets/variants'
    - Au clic (poke) : une action complète, puis retour au repos. Les clics pendant l'action sont ignorés.
    Si l'appareil demande moins d'animations, le repos est immobile ; le clic reste possible. */
 
-export interface TrinketHandle { poke: () => void }
+/** Posture du chat : couché (repos, yeux fermés), en marche, en l'air (saut, chute, tenu en main). */
+export type Pose = 'loaf' | 'walk' | 'air'
+export interface TrinketHandle { poke: () => void; pose?: (p: Pose) => void }
 
 /** Dimensions : la boîte du dessin et la hauteur affichée. Le bas du dessin est le pied de l'objet. */
 export const TRINKETS: Record<string, { vb: [number, number]; h: number }> = {
@@ -62,8 +64,10 @@ type C = Record<string, string>
 
 function Cat({ handle, c }: { handle: Ref<TrinketHandle> | undefined; c: C }) {
   const head = useRef<SVGGElement>(null), tail = useRef<SVGGElement>(null), earL = useRef<SVGGElement>(null), earR = useRef<SVGGElement>(null)
-  const open = useRef<SVGGElement>(null), shut = useRef<SVGGElement>(null)
+  const open = useRef<SVGGElement>(null), shut = useRef<SVGGElement>(null), root = useRef<SVGGElement>(null)
   const busy = useRef(false)
+  const awake = useRef(false) // debout ou en l'air : les yeux restent ouverts
+  const eyes = (o: boolean) => { open.current?.setAttribute('opacity', o ? '1' : '0'); shut.current?.setAttribute('opacity', o ? '0' : '1') }
   useNow(() => {
     if (busy.current) return
     if (Math.random() < 0.55) void play(Math.random() < 0.5 ? earL.current : earR.current, [{ transform: 'rotate(0)' }, { transform: 'rotate(-14deg)' }, { transform: 'rotate(4deg)' }, { transform: 'rotate(0)' }], { duration: 380, easing: 'ease-out' })
@@ -73,7 +77,6 @@ function Cat({ handle, c }: { handle: Ref<TrinketHandle> | undefined; c: C }) {
     poke() {
       if (busy.current) return
       busy.current = true
-      const eyes = (o: boolean) => { open.current?.setAttribute('opacity', o ? '1' : '0'); shut.current?.setAttribute('opacity', o ? '0' : '1') }
       eyes(true)
       void play(head.current, [
         { transform: 'rotate(0)', offset: 0 }, { transform: 'rotate(26deg)', offset: 0.18, easing: 'ease-in-out' },
@@ -82,11 +85,21 @@ function Cat({ handle, c }: { handle: Ref<TrinketHandle> | undefined; c: C }) {
       void play(tail.current, [
         { transform: 'rotate(0)' }, { transform: 'rotate(-30deg)' }, { transform: 'rotate(12deg)' }, { transform: 'rotate(-26deg)' },
         { transform: 'rotate(10deg)' }, { transform: 'rotate(-18deg)' }, { transform: 'rotate(0)' },
-      ], { duration: 1700, delay: 150, easing: 'ease-in-out' })!.then(() => setTimeout(() => { eyes(false); busy.current = false }, 300))
+      ], { duration: 1700, delay: 150, easing: 'ease-in-out' })!.then(() => setTimeout(() => { eyes(awake.current); busy.current = false }, 300))
+    },
+    pose(p) {
+      root.current?.setAttribute('class', `t-cat ${p}`)
+      awake.current = p !== 'loaf'
+      if (!busy.current) eyes(awake.current)
     },
   }), [])
+  // Les pattes sont dessinées sous le corps : couché, elles sont cachées ; debout, le corps se soulève et les découvre.
+  // p1 / p2 : les deux diagonales qui avancent ensemble ; f / k : avant / arrière (pour l'écart en l'air).
+  const leg = (x: number, cls: string, col: string) => <path className={`t-leg ${cls}`} style={at(x, 50)} d={`M${x} 50v8.6`} stroke={col} strokeWidth="4.4" strokeLinecap="round" />
   return (
-    <>
+    <g ref={root} className="t-cat loaf">
+      <g className="t-legs">{leg(22, 'k p2', c.tail)}{leg(56, 'f p1', c.tail)}{leg(30, 'k p1', c.fur)}{leg(63, 'f p2', c.fur)}</g>
+      <g className="t-cat-lift">
       <g className="t-cat-tail" style={at(16, 57)} ref={tail}>
         <g className="t-sway-tail" style={at(16, 57)}><path d="M17 57c-9 0-13-6-10-13" stroke={c.tail} strokeWidth="5" fill="none" strokeLinecap="round" /></g>
       </g>
@@ -101,7 +114,8 @@ function Cat({ handle, c }: { handle: Ref<TrinketHandle> | undefined; c: C }) {
         <g ref={open} opacity="0"><circle cx="58.5" cy="31" r="1.9" fill={c.eye} /><circle cx="66.5" cy="31" r="1.9" fill={c.eye} /></g>
         <path d="M62 34.5l-1.4 1.2h2.8z" fill={c.nose} />
       </g>
-    </>
+      </g>
+    </g>
   )
 }
 

@@ -10,6 +10,7 @@ import { useStore } from '../lib/store'
 import { useChat } from '../lib/chat'
 import { equippedItem } from '../lib/cosmetics'
 import ChatPanel from './ChatPanel'
+import SceneCat from './SceneCat'
 import type { Circle, FeedItem, Member, UserBook } from '../types'
 
 /* La scène de lecture : un chrono, une ambiance, rien d'autre.
@@ -129,6 +130,7 @@ export default function Scene({ book, circle, onClose }: { book: UserBook; circl
   return (
     <div id="scene" className="on" role="dialog" aria-modal="true" aria-label="Session de lecture">
       <canvas ref={canvas} />
+      <SceneCat active={phase === 'run'} />
       {chatCircle && phase === 'run' && (
         <button className={`scene-chat-btn${unread ? ' has' : ''}`} onClick={() => setChatOpen(!chatOpen)} aria-expanded={chatOpen} aria-label={unread ? `Discussion du cercle, ${unread} message${unread > 1 ? 's' : ''} non lu${unread > 1 ? 's' : ''}` : 'Discussion du cercle'}>
           <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" /></svg>

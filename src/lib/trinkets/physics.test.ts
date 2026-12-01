@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fractionOn, landingSurface, pointOn, stepFall, stepSlide, throwVelocity, type Body, type Surface } from './physics'
+import { fractionOn, hopVelocity, landingSurface, pointOn, stepFall, stepSlide, throwVelocity, type Body, type Surface } from './physics'
 
 const S = (key: string, x0: number, x1: number, y: number, fixed = false): Surface => ({ key, x0, x1, y, fixed })
 const floor = S('@sol', 0, 1000, 800, true)
@@ -86,5 +86,16 @@ describe('physique des objets', () => {
     const s = [{ x: 0, y: 0, t: 0 }, { x: 100, y: 0, t: 50 }]
     expect(throwVelocity(s, 60).vx).toBeCloseTo(2000)
     expect(throwVelocity(s, 200)).toEqual({ vx: 0, vy: 0 })
+  })
+
+  it('un saut calculé arrive sur la surface visée, sans rebond s’il est souple', () => {
+    for (const [dx, dy] of [[220, -180], [-260, 250], [120, 0]]) {
+      const v = hopVelocity(dx, dy, 0.55)
+      const b: Body = { x: 300, y: 500, vx: v.vx, vy: v.vy, w: 60, soft: true }
+      const target = S('cible', 300 + dx - 40, 300 + dx + 40, 500 + dy)
+      const on = drop(b, [target], 200)
+      expect(on?.key).toBe('cible')
+      expect(Math.abs(b.x - (300 + dx))).toBeLessThan(12)
+    }
   })
 })

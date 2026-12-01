@@ -21,6 +21,8 @@ export interface Body {
   w: number
   /** Surface qu'on vient de quitter par le bord : ignorée tant que le pied n'est pas passé dessous. */
   ignore?: { key: string; y: number }
+  /** Se pose sans rebondir, quelle que soit la vitesse : le chat qui saute de lui-même retombe sur ses pattes. */
+  soft?: boolean
 }
 
 export const G = 2600 // px/s²
@@ -66,7 +68,7 @@ export function stepFall(b: Body, dt: number, surfaces: Surface[], viewW: number
     if (hit) {
       const impact = b.vy
       b.y = hit.y
-      if (impact > BOUNCE_MIN) {
+      if (impact > BOUNCE_MIN && !b.soft) {
         b.vy = -impact * RESTITUTION
         b.vx *= 0.7
         return { kind: 'bounce', on: hit, impact }
@@ -86,6 +88,11 @@ export function stepSlide(x: number, vx: number, dt: number, s: Surface): { x: n
   const nv = Math.abs(vx) <= dec ? 0 : vx - Math.sign(vx) * dec
   const nx = x + ((vx + nv) / 2) * dt
   return { x: nx, vx: nv, off: nx < s.x0 || nx > s.x1 }
+}
+
+/** Vitesse de départ d'un saut qui amène le pied à (dx, dy) du point de départ en `t` secondes (dy > 0 : vers le bas). */
+export function hopVelocity(dx: number, dy: number, t: number): { vx: number; vy: number } {
+  return { vx: clampV(dx / t), vy: clampV((dy - 0.5 * G * t * t) / t) }
 }
 
 /** Position relative (0 à 1) du pied le long d'une surface, pour la retrouver quand la page bouge. */
