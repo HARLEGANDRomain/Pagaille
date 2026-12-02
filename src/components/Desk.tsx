@@ -17,9 +17,13 @@ import { itemOf } from '../lib/trinkets/variants'
    Si son perchoir disparaît (livre retiré, filtre, mise en page mobile), il retombe sur ce qu'il y a dessous.
 
    Le chat, lui, ne reste pas en place :
-   - de temps en temps il se lève, marche le long de son perchoir ou saute sur un perchoir voisin visible ;
-   - quand on fait défiler la page, il lève la tête ; si son perchoir sort de l'écran, il revient
-     une fois le défilement arrêté (il tombe du haut, ou bondit du bas, sur un perchoir visible).
+   - réveillé (yeux ouverts, il cligne), il change souvent de place : il choisit un autre perchoir visible,
+     de préférence loin, et s'y rend en marchant puis en sautant, d'étape en étape si c'est trop loin pour un saut.
+     Arrivé, il reste debout un instant puis se couche ;
+   - couché sans rien faire un moment, il s'endort (yeux fermés, tête baissée) ; il se réveille de lui-même
+     au bout d'un moment, ou dès qu'on le touche ou qu'on fait défiler la page ;
+   - quand on fait défiler, il tourne la tête dans le sens du défilement ; si son perchoir sort de l'écran,
+     il revient une fois le défilement arrêté (il tombe du haut, ou bondit du bas, sur un perchoir visible).
    Posé sur la barre de navigation, il est toujours à l'écran : il ne suit pas, il se promène seulement.
    Rien de tout ça si l'appareil demande moins d'animations. */
 
@@ -62,8 +66,12 @@ type Mode = 'wait' | 'rest' | 'fall' | 'drag'
 
 const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches
 const rnd = (a: number, b: number) => a + Math.random() * (b - a)
-const WALK = [38, 56] // px/s
-const NEXT = [12000, 35000] // ms entre deux envies de bouger
+const WALK = [40, 58] // px/s, promenade
+const RUN = [75, 100] // px/s, quand il va quelque part
+const NEXT = [5000, 13000] // ms entre deux envies de bouger, réveillé
+const DOZE = [35000, 80000] // ms couché sans rien faire avant de s'endormir
+const NAP = [15000, 35000] // ms de sommeil avant de se réveiller de lui-même
+const REACH = { dx: 440, up: 270, down: 460 } // portée d'un saut
 /** Un perchoir dont le dessus est à l'écran, avec la place de s'y tenir. */
 const onScreen = (s: Surface, h: number) => s.y > h * 0.6 && s.y < window.innerHeight - 2
 
@@ -84,7 +92,10 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
     samples: [] as { x: number; y: number; t: number }[], tilt: 0,
     // le chat
     pose: 'loaf' as Pose, walk: null as null | { to: number; v: number },
-    next: performance.now() + rnd(4000, 12000), scrolled: 0, landed: 0, alerted: 0, follow: 0,
+    trip: null as null | { key: string; fx: number; hops: number },
+    next: performance.now() + rnd(2500, 7000), settle: 0, asleep: false,
+    active: performance.now(), doze: rnd(DOZE[0], DOZE[1]),
+    scrolled: 0, scrollY: window.scrollY, landed: 0, follow: 0,
   })
   const live = useRef({ route, placement, slot, loading })
   live.current = { route, placement, slot, loading }
@@ -113,13 +124,19 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
     R.current.pose = p
     poke.current?.pose?.(p)
   }
+  /** Toute activité repousse l'endormissement ; s'il dormait, il se réveille. */
+  const wake = () => {
+    const r = R.current
+    r.active = performance.now(); r.doze = rnd(DOZE[0], DOZE[1])
+    if (r.asleep) { r.asleep = false; poke.current?.sleep?.(false) }
+  }
   /** Le dessin regarde à droite ; -1 le retourne. */
   const look = (dir: number) => { if (cat && dir && face.current) face.current.style.transform = dir < 0 ? 'scaleX(-1)' : '' }
 
   /** Lâche l'objet depuis sa position actuelle (en coordonnées de la fenêtre). */
   const fall = (vx = 0, vy = 0, ignore?: { key: string; y: number }, soft = false) => {
     const r = R.current
-    r.mode = 'fall'; r.el = null; r.slide = 0; r.walk = null
+    r.mode = 'fall'; r.el = null; r.slide = 0; r.walk = null; r.settle = 0
     r.body.vx = vx; r.body.vy = vy; r.body.ignore = ignore; r.body.soft = soft
     setPose('air')
   }
@@ -136,23 +153,76 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
   /** Les perchoirs visibles où le chat pourrait aller, sauf celui où il est. */
   const elsewhere = () => allSurfaces(false).filter((s) => s.key !== R.current.key && s.x1 - s.x0 > w * 0.7 && onScreen(s, h))
 
-  /** Une envie de bouger : marcher le long du perchoir, sauter sur un voisin, ou rien (il dort). */
+  /** D'où sauter sur `s` pour atteindre (tx, t.y) : le point du perchoir le plus proche, s'il est à portée. */
+  const launchFrom = (s: Surface, t: Surface, tx: number): number | null => {
+    const lx = pointOn(Math.max(0.08, Math.min(0.92, fractionOn(tx, s))), s)
+    const dx = tx - lx, dy = t.y - s.y
+    return Math.abs(dx) < REACH.dx && dy > -REACH.up && dy < REACH.down && Math.abs(dx) + Math.abs(dy) > 24 ? lx : null
+  }
+
+  const walkTo = (to: number, s: Surface, v: number) => {
+    const r = R.current
+    r.walk = { to, v }; r.settle = 0
+    look(Math.sign(pointOn(to, s) - r.body.x))
+    setPose('walk')
+  }
+
+  /** Une étape du trajet vers le perchoir choisi : marcher jusqu'au point d'appel, puis sauter
+      (directement si c'est à portée, sinon vers le perchoir intermédiaire qui rapproche le plus). */
+  const tripStep = (s: Surface) => {
+    const r = R.current, trip = r.trip!
+    if (s.key === trip.key) { r.trip = null; walkTo(trip.fx, s, rnd(WALK[0], WALK[1])); return }
+    const goal = allSurfaces(false).find((x) => x.key === trip.key)
+    if (!goal || !onScreen(goal, h) || trip.hops > 6) { r.trip = null; r.settle = performance.now() + rnd(500, 1400); return }
+    const gx = pointOn(trip.fx, goal)
+    let to: { t: Surface; tx: number; lx: number } | null = null
+    const direct = launchFrom(s, goal, gx)
+    if (direct != null) to = { t: goal, tx: gx, lx: direct }
+    else {
+      const far = Math.hypot(gx - r.body.x, goal.y - s.y)
+      const steps = elsewhere().flatMap((t) => {
+        const tx = pointOn(Math.max(0.12, Math.min(0.88, fractionOn(gx, t))), t)
+        const lx = launchFrom(s, t, tx)
+        const d = Math.hypot(gx - tx, goal.y - t.y)
+        return lx != null && d < far - 40 ? [{ t, tx, lx, d }] : []
+      }).sort((p, q) => p.d - q.d)
+      if (steps.length) to = steps[Math.random() < 0.7 || steps.length === 1 ? 0 : 1]
+    }
+    if (!to) {
+      // rien à portée : il va au bout du perchoir, du côté de là où il voulait aller, et s'arrête
+      r.trip = null
+      walkTo(gx < r.body.x ? 0.08 : 0.92, s, rnd(WALK[0], WALK[1]))
+      return
+    }
+    if (Math.abs(to.lx - r.body.x) > 10) { walkTo(fractionOn(to.lx, s), s, rnd(RUN[0], RUN[1])); return }
+    trip.hops++
+    hop(to.tx, to.t.y)
+  }
+
+  /** Une envie de bouger : partir vers un autre perchoir (le plus souvent), longer le sien, ou rester là. */
   const wander = (s: Surface) => {
     const r = R.current
-    const x = r.body.x, len = s.x1 - s.x0
     const roll = Math.random()
-    if (roll < 0.3) {
-      const near = elsewhere().map((t) => ({ t, tx: pointOn(rnd(0.15, 0.85), t) }))
-        .filter(({ t, tx }) => Math.abs(tx - x) < 380 && t.y - s.y > -240 && t.y - s.y < 380 && Math.abs(tx - x) + Math.abs(t.y - s.y) > 40)
-      if (near.length) { const n = near[Math.floor(Math.random() * near.length)]; hop(n.tx, n.t.y); return }
+    if (roll < 0.62) {
+      const all = elsewhere()
+      if (all.length) {
+        // plutôt loin : poids qui croît avec la distance
+        const wts = all.map((t) => Math.pow(40 + Math.hypot(pointOn(0.5, t) - r.body.x, t.y - s.y), 0.8))
+        let k = Math.random() * wts.reduce((a, b) => a + b, 0), i = 0
+        while (k > wts[i] && i < all.length - 1) k -= wts[i++]
+        r.trip = { key: all[i].key, fx: rnd(0.15, 0.85), hops: 0 }
+        tripStep(s)
+        return
+      }
     }
-    if (roll < 0.85 && len > 60) {
-      let to = rnd(0.06, 0.94)
-      if (Math.abs(pointOn(to, s) - x) < 30) to = r.fx < 0.5 ? rnd(0.6, 0.94) : rnd(0.06, 0.4)
-      r.walk = { to, v: rnd(WALK[0], WALK[1]) }
-      look(Math.sign(pointOn(to, s) - x))
-      setPose('walk')
-    }
+    const len = s.x1 - s.x0
+    if (roll < 0.92 && len > 70) {
+      // une vraie promenade : au moins un tiers du perchoir
+      const min = Math.max(70, len * 0.35)
+      const opts = [rnd(0.06, 0.94), rnd(0.06, 0.94), r.fx < 0.5 ? rnd(0.7, 0.94) : rnd(0.06, 0.3)]
+      const to = opts.find((f) => Math.abs(pointOn(f, s) - r.body.x) >= min) ?? opts[2]
+      walkTo(to, s, rnd(WALK[0], WALK[1]))
+    } else if (r.pose !== 'loaf') r.settle = performance.now() + rnd(500, 1400)
   }
 
   /** Le perchoir est sorti de l'écran après un défilement : le chat revient sur un perchoir visible. */
@@ -160,6 +230,7 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
     const r = R.current
     const targets = elsewhere()
     if (!targets.length) return
+    r.trip = null; wake()
     const t = targets[Math.floor(Math.random() * targets.length)]
     const tx = pointOn(rnd(0.2, 0.8), t)
     if (from.y <= h * 0.6) {
@@ -193,9 +264,14 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
     r.el = s.key === SOL ? null : findPerch(s.key)
     r.slide = r.body.soft ? 0 : r.body.vx * 0.6
     r.body.vx = 0; r.body.soft = false
-    r.landed = performance.now()
-    r.next = r.landed + rnd(NEXT[0], NEXT[1])
-    setPose('loaf')
+    const now = performance.now()
+    r.landed = now
+    if (cat) {
+      // retombé sur ses pattes : debout, puis il continue son trajet ou se couche
+      setPose('stand'); wake()
+      if (r.trip) r.next = now + rnd(250, 700)
+      else { r.settle = now + rnd(900, 2200); r.next = now + rnd(NEXT[0], NEXT[1]) }
+    }
     desk.place(id, { key: s.key, fx: r.fx, route: s.fixed && s.key !== SOL ? null : live.current.route })
   }
 
@@ -209,16 +285,22 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
   // Changement d'onglet : un objet posé sur un perchoir absent laisse le temps à la page de s'afficher.
   useEffect(() => { R.current.since = performance.now() }, [route])
 
-  // Défilement : le chat lève la tête (pas plus d'une fois toutes les quelques secondes) et retient l'instant.
+  // Défilement : le chat se réveille et tourne la tête vers où l'on va (bas ou haut), puis la ramène à l'arrêt.
   useEffect(() => {
     if (!cat) return
+    let back = 0
     const onScroll = () => {
       const r = R.current, now = performance.now()
-      r.scrolled = now
-      if (r.mode === 'rest' && !r.walk && now - r.alerted > 9000 && !still()) { r.alerted = now; poke.current?.poke() }
+      const dy = window.scrollY - r.scrollY
+      r.scrollY = window.scrollY; r.scrolled = now
+      if (!dy || still() || r.mode === 'drag') return
+      wake()
+      poke.current?.look?.(Math.sign(dy))
+      clearTimeout(back)
+      back = window.setTimeout(() => poke.current?.look?.(0), 650)
     }
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+    return () => { window.removeEventListener('scroll', onScroll); clearTimeout(back) }
   }, [cat])
 
   useEffect(() => {
@@ -240,8 +322,9 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
             const x0 = pointOn(r.fx, s), tx = pointOn(r.walk.to, s), step = r.walk.v * dt
             if (Math.abs(tx - x0) <= step) {
               r.fx = r.walk.to; r.walk = null
-              setPose('loaf')
-              r.next = t + rnd(NEXT[0], NEXT[1])
+              setPose('stand'); wake()
+              if (r.trip) r.next = t + rnd(120, 380)
+              else { r.settle = t + rnd(1200, 3200); r.next = t + rnd(NEXT[0], NEXT[1]) }
               desk.place(id, { key: r.key, fx: r.fx, route: s.fixed && s.key !== SOL ? null : live.current.route })
             } else r.fx = fractionOn(x0 + Math.sign(tx - x0) * step, s)
           }
@@ -264,7 +347,21 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
                 }
               } else {
                 r.follow = 0
-                if (!r.walk && t > r.next) { r.next = t + rnd(NEXT[0], NEXT[1]); wander(s) }
+                if (!r.walk) {
+                  if (r.settle && t > r.settle) {
+                    r.settle = 0; setPose('loaf'); r.active = t
+                    // une fois sur quatre, il se couche pour une sieste plutôt que de repartir
+                    if (Math.random() < 0.25) { r.doze = rnd(5000, 14000); r.next = t + r.doze + 1500 }
+                  }
+                  if (t > r.next) {
+                    if (r.trip) { r.next = t + rnd(NEXT[0], NEXT[1]); tripStep(s) }
+                    else if (r.asleep) { wake(); r.next = t + rnd(1500, 3000) } // il se réveille, regarde, puis bouge
+                    else { r.next = t + rnd(NEXT[0], NEXT[1]); wander(s) }
+                  } else if (!r.asleep && !r.trip && !r.settle && r.pose === 'loaf' && t - r.active > r.doze) {
+                    r.asleep = true; poke.current?.sleep?.(true)
+                    r.next = t + rnd(NAP[0], NAP[1])
+                  }
+                }
               }
             }
           }
@@ -301,8 +398,8 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
     if (!p || p.pid !== e.pointerId) return
     if (r.mode !== 'drag') {
       if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) return
-      r.mode = 'drag'; r.el = null; r.slide = 0; r.spawn = false; r.samples = []; r.walk = null
-      setPose('air')
+      r.mode = 'drag'; r.el = null; r.slide = 0; r.spawn = false; r.samples = []; r.walk = null; r.trip = null
+      setPose('air'); wake()
       box.current!.classList.add('held')
       document.body.classList.add('holding-trinket')
     }
@@ -325,7 +422,7 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
       if (inner.current) inner.current.style.rotate = ''
       const v = cancelled ? { vx: 0, vy: 0 } : throwVelocity(r.samples, performance.now())
       fall(v.vx, v.vy)
-    } else if (!cancelled) poke.current?.poke()
+    } else if (!cancelled) { wake(); poke.current?.poke() }
   }
 
   return (

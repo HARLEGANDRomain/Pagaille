@@ -167,22 +167,29 @@ body.holding-trinket{cursor:grabbing;user-select:none;-webkit-user-select:none}
 @keyframes t-leaf{from{transform:rotate(-2.5deg)}to{transform:rotate(2.5deg)}}
 .t-stream{stroke-dasharray:1.5 2;animation:t-stream .5s linear infinite}
 @keyframes t-stream{to{stroke-dashoffset:-7}}
-/* Le chat debout (components/Desk.tsx, components/SceneCat.tsx) : le corps se soulève, les pattes apparaissent. */
-.t-leg{opacity:0;transition:opacity .12s,transform .18s ease-out}
-.t-cat-lift{transition:transform .22s ease-out}
-.t-cat.walk .t-cat-lift,.t-cat.air .t-cat-lift{transform:translateY(-10px)}
-.t-cat.walk .t-cat-lift{animation:t-bob .26s ease-in-out infinite alternate}
-@keyframes t-bob{from{transform:translateY(-10px)}to{transform:translateY(-11.4px)}}
-.t-cat.walk .t-leg,.t-cat.air .t-leg{opacity:1}
+/* Le chat (components/Desk.tsx, components/SceneCat.tsx) : silhouette couchée ou debout, sommeil, regard. */
+.t-body-stand,.t-leg{opacity:0}
+.t-cat:is(.stand,.walk,.air) .t-body-loaf{opacity:0}
+.t-cat:is(.stand,.walk,.air) :is(.t-body-stand,.t-leg){opacity:1}
+.t-leg{transition:transform .16s ease-out}
+.t-cat-headpos,.t-cat-tailpos{transition:transform .22s ease-out}
+.t-cat:is(.stand,.walk,.air) .t-cat-headpos{transform:translate(4px,-7px)}
+.t-cat:is(.stand,.walk,.air) .t-cat-tailpos{transform:translate(0,-15px)}
+.t-cat.asleep .t-cat-headpos{transform:translate(-1px,3px) rotate(8deg)}
+.t-cat-gaze{transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
+.t-cat-pupils{transition:transform .3s ease-out}
+.t-cat.walk .t-cat-upper{animation:t-bob .26s ease-in-out infinite alternate}
+@keyframes t-bob{to{transform:translateY(-1.3px)}}
 .t-cat.walk .t-leg{animation:t-step .52s ease-in-out infinite alternate}
 .t-cat.walk .t-leg.p2{animation-delay:-.52s}
-@keyframes t-step{from{transform:rotate(-20deg)}to{transform:rotate(20deg)}}
-.t-cat.air .t-leg.f{transform:rotate(-36deg)}
-.t-cat.air .t-leg.k{transform:rotate(36deg)}
+@keyframes t-step{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}
+.t-cat.air .t-leg.f{transform:rotate(-42deg)}
+.t-cat.air .t-leg.k{transform:rotate(42deg)}
+.t-cat.asleep .t-breathe{animation-duration:5.5s}
 .free-face{width:100%;height:100%;transition:transform .16s ease-out}
 .scene-cat{position:absolute;left:0;bottom:max(10px,env(safe-area-inset-bottom));z-index:2;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;will-change:transform}
 .scene-cat svg{filter:drop-shadow(0 0 1.2px rgba(238,241,250,.6)) drop-shadow(0 0 6px rgba(238,241,250,.12))}
-@media (prefers-reduced-motion:reduce){.t-breathe,.t-sway-tail,.t-flicker,.t-halo,.t-leaf,.t-stream,.t-cat-lift,.t-leg{animation:none}}
+@media (prefers-reduced-motion:reduce){.t-breathe,.t-sway-tail,.t-flicker,.t-halo,.t-leaf,.t-stream,.t-cat-upper,.t-leg{animation:none}}
 
 /* ---------- Série en semaines (Today.tsx, StreakCard) ---------- */
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

@@ -9,9 +9,16 @@ import { variantOf } from '../lib/trinkets/variants'
    - Au clic (poke) : une action complète, puis retour au repos. Les clics pendant l'action sont ignorés.
    Si l'appareil demande moins d'animations, le repos est immobile ; le clic reste possible. */
 
-/** Posture du chat : couché (repos, yeux fermés), en marche, en l'air (saut, chute, tenu en main). */
-export type Pose = 'loaf' | 'walk' | 'air'
-export interface TrinketHandle { poke: () => void; pose?: (p: Pose) => void }
+/** Posture du chat : couché, debout immobile, en marche, en l'air (saut, chute, tenu en main). */
+export type Pose = 'loaf' | 'stand' | 'walk' | 'air'
+export interface TrinketHandle {
+  poke: () => void
+  pose?: (p: Pose) => void
+  /** Endormi : yeux fermés, tête baissée. Indépendant de la posture. */
+  sleep?: (asleep: boolean) => void
+  /** Tourne la tête : -1 vers le haut, 1 vers le bas, 0 droit devant. */
+  look?: (dir: number) => void
+}
 
 /** Dimensions : la boîte du dessin et la hauteur affichée. Le bas du dessin est le pied de l'objet. */
 export const TRINKETS: Record<string, { vb: [number, number]; h: number }> = {
@@ -64,10 +71,31 @@ type C = Record<string, string>
 
 function Cat({ handle, c }: { handle: Ref<TrinketHandle> | undefined; c: C }) {
   const head = useRef<SVGGElement>(null), tail = useRef<SVGGElement>(null), earL = useRef<SVGGElement>(null), earR = useRef<SVGGElement>(null)
-  const open = useRef<SVGGElement>(null), shut = useRef<SVGGElement>(null), root = useRef<SVGGElement>(null)
+  const open = useRef<SVGGElement>(null), shut = useRef<SVGGElement>(null), root = useRef<SVGGElement>(null), gaze = useRef<SVGGElement>(null)
   const busy = useRef(false)
-  const awake = useRef(false) // debout ou en l'air : les yeux restent ouverts
+  // posture (couché / debout / en marche / en l'air) et sommeil sont indépendants : seuls les yeux d'un chat endormi sont fermés
+  const st = useRef({ pose: 'loaf' as Pose, asleep: false })
+  const paint = () => root.current?.setAttribute('class', `t-cat ${st.current.pose}${st.current.asleep ? ' asleep' : ''}`)
   const eyes = (o: boolean) => { open.current?.setAttribute('opacity', o ? '1' : '0'); shut.current?.setAttribute('opacity', o ? '0' : '1') }
+  const gazeAt = (dir: number) => {
+    if (gaze.current) gaze.current.style.transform = dir ? `rotate(${dir * 14}deg)` : ''
+    if (open.current) open.current.style.transform = dir ? `translateY(${dir * 1.1}px)` : ''
+  }
+  // réveillé, il cligne des yeux de temps en temps
+  useEffect(() => {
+    let id = 0, blink = 0
+    const loop = () => {
+      id = window.setTimeout(() => {
+        if (!st.current.asleep && !busy.current) {
+          eyes(false)
+          blink = window.setTimeout(() => { if (!st.current.asleep) eyes(true) }, 130)
+        }
+        loop()
+      }, 2500 + Math.random() * 4500)
+    }
+    loop()
+    return () => { clearTimeout(id); clearTimeout(blink) }
+  }, [])
   useNow(() => {
     if (busy.current) return
     if (Math.random() < 0.55) void play(Math.random() < 0.5 ? earL.current : earR.current, [{ transform: 'rotate(0)' }, { transform: 'rotate(-14deg)' }, { transform: 'rotate(4deg)' }, { transform: 'rotate(0)' }], { duration: 380, easing: 'ease-out' })
@@ -77,6 +105,7 @@ function Cat({ handle, c }: { handle: Ref<TrinketHandle> | undefined; c: C }) {
     poke() {
       if (busy.current) return
       busy.current = true
+      if (st.current.asleep) { st.current.asleep = false; paint() } // un clic le réveille
       eyes(true)
       void play(head.current, [
         { transform: 'rotate(0)', offset: 0 }, { transform: 'rotate(26deg)', offset: 0.18, easing: 'ease-in-out' },
@@ -85,35 +114,49 @@ function Cat({ handle, c }: { handle: Ref<TrinketHandle> | undefined; c: C }) {
       void play(tail.current, [
         { transform: 'rotate(0)' }, { transform: 'rotate(-30deg)' }, { transform: 'rotate(12deg)' }, { transform: 'rotate(-26deg)' },
         { transform: 'rotate(10deg)' }, { transform: 'rotate(-18deg)' }, { transform: 'rotate(0)' },
-      ], { duration: 1700, delay: 150, easing: 'ease-in-out' })!.then(() => setTimeout(() => { eyes(awake.current); busy.current = false }, 300))
+      ], { duration: 1700, delay: 150, easing: 'ease-in-out' })!.then(() => setTimeout(() => { eyes(!st.current.asleep); busy.current = false }, 300))
     },
-    pose(p) {
-      root.current?.setAttribute('class', `t-cat ${p}`)
-      awake.current = p !== 'loaf'
-      if (!busy.current) eyes(awake.current)
+    pose(p) { st.current.pose = p; paint() },
+    sleep(b) {
+      if (st.current.asleep === b) return
+      st.current.asleep = b
+      paint()
+      if (b) gazeAt(0)
+      if (!busy.current) eyes(!b)
     },
+    look(dir) { if (!st.current.asleep) gazeAt(dir) },
   }), [])
-  // Les pattes sont dessinées sous le corps : couché, elles sont cachées ; debout, le corps se soulève et les découvre.
-  // p1 / p2 : les deux diagonales qui avancent ensemble ; f / k : avant / arrière (pour l'écart en l'air).
-  const leg = (x: number, cls: string, col: string) => <path className={`t-leg ${cls}`} style={at(x, 50)} d={`M${x} 50v8.6`} stroke={col} strokeWidth="4.4" strokeLinecap="round" />
+  // Deux silhouettes : couché (la miche d'origine) et debout (corps allongé au-dessus du sol, ventre arrondi,
+  // pattes accrochées sous le ventre). La tête et la queue se déplacent d'une silhouette à l'autre.
+  // Pattes : p1 / p2 = les deux diagonales qui avancent ensemble ; f / k = avant / arrière (écart en l'air).
+  // Les pattes du côté éloigné sont un ton plus sombre.
+  const leg = (x: number, cls: string, col: string) => <path className={`t-leg ${cls}`} style={at(x, 45)} d={`M${x} 45v12.5`} stroke={col} strokeWidth="5" strokeLinecap="round" />
   return (
     <g ref={root} className="t-cat loaf">
-      <g className="t-legs">{leg(22, 'k p2', c.tail)}{leg(56, 'f p1', c.tail)}{leg(30, 'k p1', c.fur)}{leg(63, 'f p2', c.fur)}</g>
-      <g className="t-cat-lift">
-      <g className="t-cat-tail" style={at(16, 57)} ref={tail}>
-        <g className="t-sway-tail" style={at(16, 57)}><path d="M17 57c-9 0-13-6-10-13" stroke={c.tail} strokeWidth="5" fill="none" strokeLinecap="round" /></g>
-      </g>
-      <path className="t-breathe" style={at(42, 60)} d="M10 60c0-18 12-28 31-28s33 10 33 28z" fill={c.fur} />
-      {c.stripe && <path d="M30 36c2 5 2 10 0 15M40 33c2 6 2 12 0 18M50 34c2 6 2 11 0 16" stroke={c.stripe} strokeWidth="2.4" fill="none" strokeLinecap="round" opacity=".8" />}
-      <g ref={head} style={at(54, 42)}>
-        <g ref={earL} style={at(55, 21)}><path d="M51 23l3-13 8 9z" fill={c.ear} /></g>
-        <g ref={earR} style={at(69, 21)}><path d="M64 19l9-9 1 14z" fill={c.ear} /></g>
-        <circle cx="62" cy="30" r="13" fill={c.fur} />
-        {c.mask && <ellipse cx="62" cy="33" rx="7.5" ry="6.5" fill={c.mask} />}
-        <g ref={shut}><path d="M56 31q3 2 5 0M64 31q3 2 5 0" stroke={c.lid} strokeWidth="1.4" fill="none" strokeLinecap="round" /></g>
-        <g ref={open} opacity="0"><circle cx="58.5" cy="31" r="1.9" fill={c.eye} /><circle cx="66.5" cy="31" r="1.9" fill={c.eye} /></g>
-        <path d="M62 34.5l-1.4 1.2h2.8z" fill={c.nose} />
-      </g>
+      <g className="t-legs">{leg(24, 'k p2', c.tail)}{leg(58, 'f p1', c.tail)}{leg(31, 'k p1', c.fur)}{leg(64, 'f p2', c.fur)}</g>
+      <g className="t-cat-upper">
+        <g className="t-cat-tailpos">
+          <g className="t-cat-tail" style={at(16, 57)} ref={tail}>
+            <g className="t-sway-tail" style={at(16, 57)}><path d="M17 57c-9 0-13-6-10-13" stroke={c.tail} strokeWidth="5" fill="none" strokeLinecap="round" /></g>
+          </g>
+        </g>
+        <path className="t-body-loaf t-breathe" style={at(42, 60)} d="M10 60c0-18 12-28 31-28s33 10 33 28z" fill={c.fur} />
+        <path className="t-body-stand" d="M15 41c0-7 6-12 15-12h23c10 0 16 4 16 11 0 7-6 11-14 11H31c-10 0-16-3-16-10z" fill={c.fur} />
+        {c.stripe && <path className="t-body-loaf" d="M30 36c2 5 2 10 0 15M40 33c2 6 2 12 0 18M50 34c2 6 2 11 0 16" stroke={c.stripe} strokeWidth="2.4" fill="none" strokeLinecap="round" opacity=".8" />}
+        {c.stripe && <path className="t-body-stand" d="M31 30.5c2 4 2 8 0 12M41 29.5c2 5 2 9 0 13M51 29.5c2 5 2 9 0 12" stroke={c.stripe} strokeWidth="2.4" fill="none" strokeLinecap="round" opacity=".8" />}
+        <g className="t-cat-headpos" style={at(54, 42)}>
+          <g className="t-cat-gaze" ref={gaze} style={at(55, 40)}>
+            <g ref={head} style={at(54, 42)}>
+              <g ref={earL} style={at(55, 21)}><path d="M51 23l3-13 8 9z" fill={c.ear} /></g>
+              <g ref={earR} style={at(69, 21)}><path d="M64 19l9-9 1 14z" fill={c.ear} /></g>
+              <circle cx="62" cy="30" r="13" fill={c.fur} />
+              {c.mask && <ellipse cx="62" cy="33" rx="7.5" ry="6.5" fill={c.mask} />}
+              <g ref={shut} opacity="0"><path d="M56 31q3 2 5 0M64 31q3 2 5 0" stroke={c.lid} strokeWidth="1.4" fill="none" strokeLinecap="round" /></g>
+              <g ref={open} className="t-cat-pupils"><circle cx="58.5" cy="31" r="1.9" fill={c.eye} /><circle cx="66.5" cy="31" r="1.9" fill={c.eye} /></g>
+              <path d="M62 34.5l-1.4 1.2h2.8z" fill={c.nose} />
+            </g>
+          </g>
+        </g>
       </g>
     </g>
   )
