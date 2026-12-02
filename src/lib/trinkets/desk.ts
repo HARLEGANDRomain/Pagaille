@@ -20,9 +20,11 @@ export interface DeskState {
   place: Record<string, Placement>
   /** Bougies éteintes (exemplaires). */
   candlesOff: string[]
+  /** Chats en mode « Immobile » (exemplaires) : ils restent où on les pose. Par défaut, un chat est « Baladeur ». */
+  calm: string[]
 }
 
-const EMPTY: DeskState = { out: [], place: {}, candlesOff: [] }
+const EMPTY: DeskState = { out: [], place: {}, candlesOff: [], calm: [] }
 let uid = ''
 let state: DeskState = EMPTY
 const subs = new Set<() => void>()
@@ -42,7 +44,7 @@ export function initDesk(u: string, legacy: string | undefined) {
   try { saved = JSON.parse(localStorage.getItem(keyOf(u)) ?? 'null') } catch { saved = null }
   if (saved && Array.isArray(saved.out)) {
     const old = saved as DeskState & { candleOff?: boolean } // avant les exemplaires : une seule bougie
-    state = { out: old.out, place: old.place ?? {}, candlesOff: Array.isArray(old.candlesOff) ? old.candlesOff : old.candleOff ? ['obj-bougie'] : [] }
+    state = { out: old.out, place: old.place ?? {}, candlesOff: Array.isArray(old.candlesOff) ? old.candlesOff : old.candleOff ? ['obj-bougie'] : [], calm: Array.isArray(old.calm) ? old.calm : [] }
   } else state = { ...EMPTY, out: legacy && legacy !== 'obj-rien' ? [legacy] : [] }
   subs.forEach((f) => f())
 }
@@ -69,6 +71,11 @@ export const desk = {
   setCandleOff(copy: string, off: boolean) {
     const has = state.candlesOff.includes(copy)
     if (off !== has) emit({ ...state, candlesOff: off ? [...state.candlesOff, copy] : state.candlesOff.filter((x) => x !== copy) })
+  },
+  /** Chat « Immobile » (true) ou « Baladeur » (false). */
+  setCalm(copy: string, calm: boolean) {
+    const has = state.calm.includes(copy)
+    if (calm !== has) emit({ ...state, calm: calm ? [...state.calm, copy] : state.calm.filter((x) => x !== copy) })
   },
 }
 

@@ -24,7 +24,10 @@ import { itemOf } from '../lib/trinkets/variants'
      au bout d'un moment, ou dès qu'on le touche ou qu'on fait défiler la page ;
    - quand on fait défiler, il tourne la tête dans le sens du défilement ; si son perchoir sort de l'écran,
      il revient une fois le défilement arrêté (il tombe du haut, ou bondit du bas, sur un perchoir visible).
-   Posé sur la barre de navigation, il est toujours à l'écran : il ne suit pas, il se promène seulement.
+   - quand on change d'onglet, il nous suit : il entre par le haut ou par un côté et saute sur un perchoir
+     de la nouvelle page. Posé sur la barre de navigation, il est déjà sur tous les onglets : il reste là.
+   C'est le mode « Baladeur » (par défaut). En mode « Immobile » (réglage de la boutique, par exemplaire),
+   il reste où on le pose : il cligne, regarde autour de lui, dort, mais ne se déplace pas tout seul.
    Rien de tout ça si l'appareil demande moins d'animations. */
 
 const GRACE = 1500 // ms à attendre qu'un perchoir apparaisse (chargement des livres) avant de laisser tomber l'objet
@@ -62,7 +65,7 @@ function allSurfaces(onlyFixed: boolean): Surface[] {
   return out
 }
 
-type Mode = 'wait' | 'rest' | 'fall' | 'drag'
+type Mode = 'wait' | 'rest' | 'fall' | 'drag' | 'away'
 
 const still = () => matchMedia('(prefers-reduced-motion:reduce)').matches
 const rnd = (a: number, b: number) => a + Math.random() * (b - a)
@@ -72,11 +75,13 @@ const NEXT = [5000, 13000] // ms entre deux envies de bouger, réveillé
 const DOZE = [35000, 80000] // ms couché sans rien faire avant de s'endormir
 const NAP = [15000, 35000] // ms de sommeil avant de se réveiller de lui-même
 const REACH = { dx: 440, up: 270, down: 460 } // portée d'un saut
+const STEP_MIN = 60 // px : un saut intermédiaire plus court ne vaut pas la peine (livres voisins…)
 /** Un perchoir dont le dessus est à l'écran, avec la place de s'y tenir. */
 const onScreen = (s: Surface, h: number) => s.y > h * 0.6 && s.y < window.innerHeight - 2
 
 /** `id` : l'exemplaire (« obj-chat », « obj-chat#2 »…) ; `variant` : sa couleur. */
-function Free({ id, variant, route, placement, slot, loading }: { id: string; variant?: string; route: string; placement: Placement | undefined; slot: number; loading: boolean }) {
+/** `roam` : chat en mode « Baladeur ». */
+function Free({ id, variant, route, placement, slot, loading, roam }: { id: string; variant?: string; route: string; placement: Placement | undefined; slot: number; loading: boolean; roam: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const inner = useRef<HTMLDivElement>(null)
   const face = useRef<HTMLDivElement>(null)
@@ -96,9 +101,10 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
     next: performance.now() + rnd(2500, 7000), settle: 0, asleep: false,
     active: performance.now(), doze: rnd(DOZE[0], DOZE[1]),
     scrolled: 0, scrollY: window.scrollY, landed: 0, follow: 0,
+    glance: performance.now() + rnd(3000, 8000), glancing: false, arrive: 0,
   })
-  const live = useRef({ route, placement, slot, loading })
-  live.current = { route, placement, slot, loading }
+  const live = useRef({ route, placement, slot, loading, roam })
+  live.current = { route, placement, slot, loading, roam }
 
   const write = (x: number, y: number, fixed: boolean) => {
     const el = box.current
@@ -147,17 +153,31 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
     const dx = tx - r.body.x, dy = ty - r.body.y
     const v = hopVelocity(dx, dy, Math.max(0.42, Math.min(0.7, 0.36 + Math.hypot(dx, dy) / 1500)))
     look(Math.sign(dx))
-    fall(v.vx, v.vy, undefined, true)
+    // Le perchoir de départ est ignoré jusqu'à ce qu'il soit passé dessous : sans ça, un saut vers le bas
+    // (qui commence par une petite impulsion vers le haut) retombait sur place.
+    fall(v.vx, v.vy, r.key ? { key: r.key, y: r.body.y } : undefined, true)
   }
 
   /** Les perchoirs visibles où le chat pourrait aller, sauf celui où il est. */
   const elsewhere = () => allSurfaces(false).filter((s) => s.key !== R.current.key && s.x1 - s.x0 > w * 0.7 && onScreen(s, h))
 
-  /** D'où sauter sur `s` pour atteindre (tx, t.y) : le point du perchoir le plus proche, s'il est à portée. */
-  const launchFrom = (s: Surface, t: Surface, tx: number): number | null => {
-    const lx = pointOn(Math.max(0.08, Math.min(0.92, fractionOn(tx, s))), s)
-    const dx = tx - lx, dy = t.y - s.y
-    return Math.abs(dx) < REACH.dx && dy > -REACH.up && dy < REACH.down && Math.abs(dx) + Math.abs(dy) > 24 ? lx : null
+  /** D'où sauter sur `s` pour atteindre la surface `t` vers `tx`, et où exactement atterrir.
+      Plus bas : il saute par-dessus le bord, et vise un point qui n'est pas sous son perchoir de départ
+      (sinon il faudrait le traverser). Renvoie null si c'est hors de portée. */
+  const launchFrom = (s: Surface, t: Surface, tx: number): { lx: number; tx: number } | null => {
+    const dy = t.y - s.y
+    let x = tx, lx: number
+    if (dy > 30) {
+      const lo = s.x0 - w * 0.6, hi = s.x1 + w * 0.6
+      if (x > lo && x < hi) {
+        const ok = [lo, hi].filter((c) => c >= t.x0 + 6 && c <= t.x1 - 6)
+        if (!ok.length) return null
+        x = ok.reduce((a, c) => (Math.abs(c - tx) < Math.abs(a - tx) ? c : a))
+      }
+      lx = pointOn(x < s.x0 ? 0.03 : 0.97, s)
+    } else lx = pointOn(Math.max(0.08, Math.min(0.92, fractionOn(x, s))), s)
+    const dx = x - lx
+    return Math.abs(dx) < REACH.dx && dy > -REACH.up && dy < REACH.down && Math.abs(dx) + Math.abs(dy) > 24 ? { lx, tx: x } : null
   }
 
   const walkTo = (to: number, s: Surface, v: number) => {
@@ -177,14 +197,15 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
     const gx = pointOn(trip.fx, goal)
     let to: { t: Surface; tx: number; lx: number } | null = null
     const direct = launchFrom(s, goal, gx)
-    if (direct != null) to = { t: goal, tx: gx, lx: direct }
+    if (direct) to = { t: goal, ...direct }
     else {
+      // étape intermédiaire : un perchoir à portée qui rapproche vraiment du but, et un vrai saut
       const far = Math.hypot(gx - r.body.x, goal.y - s.y)
       const steps = elsewhere().flatMap((t) => {
-        const tx = pointOn(Math.max(0.12, Math.min(0.88, fractionOn(gx, t))), t)
-        const lx = launchFrom(s, t, tx)
-        const d = Math.hypot(gx - tx, goal.y - t.y)
-        return lx != null && d < far - 40 ? [{ t, tx, lx, d }] : []
+        const j = launchFrom(s, t, pointOn(Math.max(0.12, Math.min(0.88, fractionOn(gx, t))), t))
+        if (!j || Math.abs(j.tx - j.lx) + Math.abs(t.y - s.y) < STEP_MIN) return []
+        const d = Math.hypot(gx - j.tx, goal.y - t.y)
+        return d < far - 80 ? [{ t, ...j, d }] : []
       }).sort((p, q) => p.d - q.d)
       if (steps.length) to = steps[Math.random() < 0.7 || steps.length === 1 ? 0 : 1]
     }
@@ -204,7 +225,7 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
     const r = R.current
     const roll = Math.random()
     if (roll < 0.62) {
-      const all = elsewhere()
+      const all = elsewhere().filter((t) => Math.abs(pointOn(0.5, t) - r.body.x) + Math.abs(t.y - s.y) > 120)
       if (all.length) {
         // plutôt loin : poids qui croît avec la distance
         const wts = all.map((t) => Math.pow(40 + Math.hypot(pointOn(0.5, t) - r.body.x, t.y - s.y), 0.8))
@@ -242,6 +263,33 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
       // il était en dessous : il bondit depuis le bas
       r.body.x = Math.max(w / 2, Math.min(window.innerWidth - w / 2, tx + rnd(-90, 90))); r.body.y = window.innerHeight + 6
       hop(tx, t.y)
+    }
+  }
+
+  /** Changement d'onglet : il disparaît de l'ancienne page, puis entre dans la nouvelle (voir le mode 'away'). */
+  const arrive = () => {
+    const r = R.current
+    r.mode = 'away'; r.walk = null; r.trip = null; r.settle = 0; r.slide = 0; r.el = null
+    r.arrive = performance.now() + rnd(350, 800); r.since = performance.now()
+    if (box.current) box.current.style.opacity = '0'
+  }
+  /** Entre dans la page : par le haut, ou par un côté en bondissant vers un perchoir. */
+  const enter = (t: Surface) => {
+    const r = R.current
+    const tx = pointOn(rnd(0.15, 0.85), t)
+    r.key = ''; wake()
+    if (box.current) box.current.style.opacity = '1'
+    const way = Math.random()
+    if (way < 0.4) {
+      r.body.x = Math.max(w / 2, Math.min(window.innerWidth - w / 2, tx + rnd(-50, 50))); r.body.y = -4
+      look(Math.random() < 0.5 ? -1 : 1)
+      fall(rnd(-60, 60), 120, undefined, true)
+    } else {
+      const left = way < 0.7
+      r.body.x = left ? -w / 2 - 4 : window.innerWidth + w / 2 + 4
+      r.body.y = Math.max(h + 30, Math.min(window.innerHeight - 20, t.y + rnd(-60, 120)))
+      hop(tx, t.y)
+      r.body.enter = true
     }
   }
 
@@ -285,6 +333,19 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
   // Changement d'onglet : un objet posé sur un perchoir absent laisse le temps à la page de s'afficher.
   useEffect(() => { R.current.since = performance.now() }, [route])
 
+  // Chat baladeur : il nous suit d'un onglet à l'autre (sauf posé sur la barre de navigation, déjà partout).
+  const first = useRef(true)
+  useEffect(() => {
+    const wasFirst = first.current
+    first.current = false
+    const r = R.current, p = live.current.placement
+    if (!cat || !roam || still() || r.mode === 'drag' || !p || p.route === null) return
+    if (wasFirst ? p.route !== route : true) arrive()
+  }, [route]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Passé en « Immobile » : il abandonne son trajet.
+  useEffect(() => { if (!roam) R.current.trip = null }, [roam])
+
   // Défilement : le chat se réveille et tourne la tête vers où l'on va (bas ou haut), puis la ramène à l'arrêt.
   useEffect(() => {
     if (!cat) return
@@ -309,6 +370,12 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
     const frame = (t: number) => {
       const dt = Math.min(0.033, (t - last) / 1000)
       last = t
+      if (r.mode === 'away' && t > r.arrive) {
+        const spots = allSurfaces(false).filter((x) => !x.fixed && x.x1 - x.x0 > w * 0.7 && onScreen(x, h))
+        if (spots.length) enter(spots[Math.floor(Math.random() * spots.length)])
+        else if (t - r.since > GRACE + 800 && !live.current.loading) { if (box.current) box.current.style.opacity = '1'; spawn() } // page sans perchoir : la barre
+        else r.arrive = t + 200
+      }
       if (r.mode === 'wait' || r.mode === 'rest') {
         let s: Surface | null = null
         if (r.key === SOL) s = floorSurface()
@@ -339,7 +406,25 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
             r.body.x = x; r.body.y = s.y; write(x, s.y, s.fixed)
             if (cat && !r.press && !r.slide && !document.hidden && !still()) {
               const seen = onScreen(s, h) || s.key === SOL
-              if (!seen) {
+              const roaming = live.current.roam
+              // couché et réveillé : il regarde de temps en temps en haut ou en bas, ou se retourne (Immobile)
+              if (r.pose === 'loaf' && !r.asleep && !r.walk && t > r.glance && t - r.scrolled > 1200) {
+                if (r.glancing) { poke.current?.look?.(0); r.glancing = false; r.glance = t + rnd(3500, 9000) }
+                else if (!roaming && Math.random() < 0.25) { look(face.current?.style.transform ? 1 : -1); r.glance = t + rnd(3500, 9000) }
+                else { poke.current?.look?.(Math.random() < 0.5 ? -1 : 1); r.glancing = true; r.glance = t + rnd(900, 1700) }
+              }
+              if (!roaming) {
+                // Immobile : il se couche, s'endort, se réveille, mais ne part jamais
+                r.follow = 0
+                if (!r.walk) {
+                  if (r.settle && t > r.settle) { r.settle = 0; setPose('loaf'); r.active = t }
+                  if (r.asleep && t > r.next) { wake(); r.next = t + rnd(NEXT[0], NEXT[1]) }
+                  else if (!r.asleep && !r.settle && r.pose === 'loaf' && t - r.active > r.doze) {
+                    r.asleep = true; poke.current?.sleep?.(true); r.glancing = false
+                    r.next = t + rnd(NAP[0], NAP[1])
+                  }
+                }
+              } else if (!seen) {
                 // laissé derrière par le défilement : il revient, un peu après l'arrêt du défilement
                 if (r.scrolled > r.landed && t - r.scrolled > 450) {
                   if (!r.follow) r.follow = t + rnd(500, 1800)
@@ -358,7 +443,7 @@ function Free({ id, variant, route, placement, slot, loading }: { id: string; va
                     else if (r.asleep) { wake(); r.next = t + rnd(1500, 3000) } // il se réveille, regarde, puis bouge
                     else { r.next = t + rnd(NEXT[0], NEXT[1]); wander(s) }
                   } else if (!r.asleep && !r.trip && !r.settle && r.pose === 'loaf' && t - r.active > r.doze) {
-                    r.asleep = true; poke.current?.sleep?.(true)
+                    r.asleep = true; poke.current?.sleep?.(true); r.glancing = false
                     r.next = t + rnd(NAP[0], NAP[1])
                   }
                 }
@@ -443,8 +528,10 @@ export default function Desk({ route }: { route: string }) {
     <>
       {ids.map((id, i) => {
         const p = d.place[id]
-        if (p && p.route !== null && p.route !== route) return null // posé dans un autre onglet
-        return <Free key={id} id={id} variant={st.variants[id]} route={route} placement={p} slot={i} loading={st.loading} />
+        const roam = itemOf(id) === 'obj-chat' && !d.calm.includes(id)
+        // posé dans un autre onglet : caché… sauf le chat baladeur, qui nous suit
+        if (p && p.route !== null && p.route !== route && (!roam || still())) return null
+        return <Free key={id} id={id} variant={st.variants[id]} route={route} placement={p} slot={i} loading={st.loading} roam={roam} />
       })}
     </>,
     document.body,

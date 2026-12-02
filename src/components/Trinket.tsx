@@ -69,9 +69,51 @@ const play = (el: Element | null, k: Keyframe[], o: KeyframeAnimationOptions) =>
 /* ---------------- Chat ---------------- */
 type C = Record<string, string>
 
+/* Le corps du chat est UN seul tracé, interpolé point par point entre « couché » et « debout » : les deux
+   silhouettes ont exactement la même suite de commandes (4 courbes), d'où une transformation continue.
+   Debout, il garde de l'embonpoint (ventre bas et rond) ; les pattes, dessinées derrière, sont entièrement
+   cachées par la miche et apparaissent à mesure que le corps se soulève. */
+const CAT_BODY = [
+  'M10 60C10 44 22 32 41 32C60 32 74 44 74 60C74 60 60 60 42 60C24 60 10 60 10 60z',
+  'M13 46C11 34 23 27 42 27C61 27 73 32 72 42C71 50 61 53 44 53C28 53 14 52 13 46z',
+]
+const CAT_STRIPES = [
+  'M30 36c2 5 2 10 0 15M40 33c2 6 2 12 0 18M50 34c2 6 2 11 0 16',
+  'M31 29c2 4 2 8 0 12M41 28c2 5 2 9 0 13M51 28c2 5 2 9 0 12',
+]
+const NUM = /-?\d*\.?\d+/g
+/** Tracé intermédiaire entre deux tracés de même structure (k de 0 à 1). */
+function lerpPath(a: string, b: string, k: number) {
+  const B = b.match(NUM)!.map(Number)
+  let i = 0
+  return a.replace(NUM, (m) => { const v = +m + (B[i++] - +m) * k; return String(Math.round(v * 100) / 100) })
+}
+
 function Cat({ handle, c }: { handle: Ref<TrinketHandle> | undefined; c: C }) {
   const head = useRef<SVGGElement>(null), tail = useRef<SVGGElement>(null), earL = useRef<SVGGElement>(null), earR = useRef<SVGGElement>(null)
   const open = useRef<SVGGElement>(null), shut = useRef<SVGGElement>(null), root = useRef<SVGGElement>(null), gaze = useRef<SVGGElement>(null)
+  const body = useRef<SVGPathElement>(null), stripes = useRef<SVGPathElement>(null)
+  const morph = useRef({ k: 0, raf: 0 })
+  /** Amène le corps vers couché (0) ou debout (1), en ~0,3 s. */
+  const shape = (to: number) => {
+    const m = morph.current
+    cancelAnimationFrame(m.raf)
+    const draw = (k: number) => {
+      m.k = k
+      body.current?.setAttribute('d', lerpPath(CAT_BODY[0], CAT_BODY[1], k))
+      stripes.current?.setAttribute('d', lerpPath(CAT_STRIPES[0], CAT_STRIPES[1], k))
+    }
+    if (matchMedia('(prefers-reduced-motion:reduce)').matches) { draw(to); return }
+    const from = m.k, t0 = performance.now(), dur = 300 * Math.abs(to - from)
+    if (!dur) return
+    const step = (t: number) => {
+      const u = Math.min(1, (t - t0) / dur), e = u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2
+      draw(from + (to - from) * e)
+      if (u < 1) m.raf = requestAnimationFrame(step)
+    }
+    m.raf = requestAnimationFrame(step)
+  }
+  useEffect(() => () => cancelAnimationFrame(morph.current.raf), [])
   const busy = useRef(false)
   // posture (couché / debout / en marche / en l'air) et sommeil sont indépendants : seuls les yeux d'un chat endormi sont fermés
   const st = useRef({ pose: 'loaf' as Pose, asleep: false })
@@ -116,7 +158,7 @@ function Cat({ handle, c }: { handle: Ref<TrinketHandle> | undefined; c: C }) {
         { transform: 'rotate(10deg)' }, { transform: 'rotate(-18deg)' }, { transform: 'rotate(0)' },
       ], { duration: 1700, delay: 150, easing: 'ease-in-out' })!.then(() => setTimeout(() => { eyes(!st.current.asleep); busy.current = false }, 300))
     },
-    pose(p) { st.current.pose = p; paint() },
+    pose(p) { st.current.pose = p; paint(); shape(p === 'loaf' ? 0 : 1) },
     sleep(b) {
       if (st.current.asleep === b) return
       st.current.asleep = b
@@ -126,8 +168,7 @@ function Cat({ handle, c }: { handle: Ref<TrinketHandle> | undefined; c: C }) {
     },
     look(dir) { if (!st.current.asleep) gazeAt(dir) },
   }), [])
-  // Deux silhouettes : couché (la miche d'origine) et debout (corps allongé au-dessus du sol, ventre arrondi,
-  // pattes accrochées sous le ventre). La tête et la queue se déplacent d'une silhouette à l'autre.
+  // La tête et la queue suivent le corps (transitions CSS de même durée que la transformation du corps).
   // Pattes : p1 / p2 = les deux diagonales qui avancent ensemble ; f / k = avant / arrière (écart en l'air).
   // Les pattes du côté éloigné sont un ton plus sombre.
   const leg = (x: number, cls: string, col: string) => <path className={`t-leg ${cls}`} style={at(x, 45)} d={`M${x} 45v12.5`} stroke={col} strokeWidth="5" strokeLinecap="round" />
@@ -140,10 +181,8 @@ function Cat({ handle, c }: { handle: Ref<TrinketHandle> | undefined; c: C }) {
             <g className="t-sway-tail" style={at(16, 57)}><path d="M17 57c-9 0-13-6-10-13" stroke={c.tail} strokeWidth="5" fill="none" strokeLinecap="round" /></g>
           </g>
         </g>
-        <path className="t-body-loaf t-breathe" style={at(42, 60)} d="M10 60c0-18 12-28 31-28s33 10 33 28z" fill={c.fur} />
-        <path className="t-body-stand" d="M15 41c0-7 6-12 15-12h23c10 0 16 4 16 11 0 7-6 11-14 11H31c-10 0-16-3-16-10z" fill={c.fur} />
-        {c.stripe && <path className="t-body-loaf" d="M30 36c2 5 2 10 0 15M40 33c2 6 2 12 0 18M50 34c2 6 2 11 0 16" stroke={c.stripe} strokeWidth="2.4" fill="none" strokeLinecap="round" opacity=".8" />}
-        {c.stripe && <path className="t-body-stand" d="M31 30.5c2 4 2 8 0 12M41 29.5c2 5 2 9 0 13M51 29.5c2 5 2 9 0 12" stroke={c.stripe} strokeWidth="2.4" fill="none" strokeLinecap="round" opacity=".8" />}
+        <path ref={body} className="t-breathe" style={at(42, 60)} d={CAT_BODY[0]} fill={c.fur} />
+        {c.stripe && <path ref={stripes} d={CAT_STRIPES[0]} stroke={c.stripe} strokeWidth="2.4" fill="none" strokeLinecap="round" opacity=".8" />}
         <g className="t-cat-headpos" style={at(54, 42)}>
           <g className="t-cat-gaze" ref={gaze} style={at(55, 40)}>
             <g ref={head} style={at(54, 42)}>

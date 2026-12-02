@@ -9,7 +9,7 @@ import { itemOf } from '../lib/trinkets/variants'
    et les boutons), s'arrête, se couche et finit par s'endormir. Il change parfois de place, puis repart
    par où il est venu ; s'il dort, il se réveille d'abord.
    Les visites sont rares et lentes : la scène doit rester calme. Un clic le fait réagir, comme sur le bureau.
-   Si l'appareil demande moins d'animations, il est simplement couché dans un coin. */
+   Si l'appareil demande moins d'animations, ou si le chat est en mode « Immobile », il est simplement couché dans un coin. */
 
 const H = 64
 const SPEED = 40 // px/s
@@ -22,10 +22,10 @@ export default function SceneCat({ active }: { active: boolean }) {
   const d = useDesk()
   const copy = d.out.find((id) => itemOf(id) === 'obj-chat' && st.owned.has(id))
   if (!copy) return null
-  return <Visitor key={copy} copy={copy} variant={st.variants[copy]} active={active} />
+  return <Visitor key={copy} copy={copy} variant={st.variants[copy]} active={active} calm={d.calm.includes(copy)} />
 }
 
-function Visitor({ copy, variant, active }: { copy: string; variant?: string; active: boolean }) {
+function Visitor({ copy, variant, active, calm }: { copy: string; variant?: string; active: boolean; calm: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const face = useRef<HTMLDivElement>(null)
   const cat = useRef<TrinketHandle>(null)
@@ -48,7 +48,7 @@ function Visitor({ copy, variant, active }: { copy: string; variant?: string; ac
     const look = (dir: number) => { if (face.current) face.current.style.transform = dir < 0 ? 'scaleX(-1)' : '' }
     const walkTo = (to: number, phase: Phase) => { S.to = to; S.phase = phase; look(Math.sign(to - S.x)); cat.current?.pose?.('walk') }
 
-    if (matchMedia('(prefers-reduced-motion:reduce)').matches) { S.x = spot(-1); put(); return }
+    if (calm || matchMedia('(prefers-reduced-motion:reduce)').matches) { S.x = spot(-1); put(); return }
     put()
 
     let raf = 0, last = performance.now()
@@ -87,7 +87,7 @@ function Visitor({ copy, variant, active }: { copy: string; variant?: string; ac
     }
     raf = requestAnimationFrame(frame)
     return () => cancelAnimationFrame(raf)
-  }, [w])
+  }, [w, calm])
 
   return (
     <div ref={box} className="scene-cat" style={{ width: w, height: H }} onClick={() => cat.current?.poke()}>

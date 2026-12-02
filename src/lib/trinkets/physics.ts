@@ -23,6 +23,8 @@ export interface Body {
   ignore?: { key: string; y: number }
   /** Se pose sans rebondir, quelle que soit la vitesse : le chat qui saute de lui-même retombe sur ses pattes. */
   soft?: boolean
+  /** Entre depuis l'extérieur de l'écran : les bords ne le renvoient pas tant qu'il n'est pas entré. */
+  enter?: boolean
 }
 
 export const G = 2600 // px/s²
@@ -57,8 +59,11 @@ export function stepFall(b: Body, dt: number, surfaces: Surface[], viewW: number
   b.x += b.vx * dt
   // Les bords de l'écran renvoient l'objet.
   const half = b.w / 2
-  if (b.x < half) { b.x = half; b.vx = Math.abs(b.vx) * 0.4 }
-  if (b.x > viewW - half) { b.x = viewW - half; b.vx = -Math.abs(b.vx) * 0.4 }
+  if (b.enter) { if (b.x >= half && b.x <= viewW - half) b.enter = false }
+  else {
+    if (b.x < half) { b.x = half; b.vx = Math.abs(b.vx) * 0.4 }
+    if (b.x > viewW - half) { b.x = viewW - half; b.vx = -Math.abs(b.vx) * 0.4 }
+  }
   const y0 = b.y, y1 = b.y + b.vy * dt
   if (b.ignore && y0 > b.ignore.y + 6) b.ignore = undefined
   const ign = b.ignore

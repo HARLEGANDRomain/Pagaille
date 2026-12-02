@@ -87,6 +87,12 @@ function ObjCard({ it }: { it: Item }) {
           ))}
         </div>
       )}
+      {sel && it.id === 'obj-chat' && (
+        <div className="row" style={{ gap: 6, alignItems: 'center' }} role="group" aria-label={`Comportement${copies.length > 1 ? ` de l’exemplaire ${copyNo(sel)}` : ''}`}>
+          <button className="chip sm" aria-pressed={!d.calm.includes(sel)} onClick={() => desk.setCalm(sel, false)} title="Il se promène, change de perchoir et te suit d’une page à l’autre">Baladeur</button>
+          <button className="chip sm" aria-pressed={d.calm.includes(sel)} onClick={() => desk.setCalm(sel, true)} title="Il reste où tu le poses ; il bouge seulement la tête">Immobile</button>
+        </div>
+      )}
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <span className="small num">{copies.length ? `${copies.length} sur ${MAX_COPIES}` : <><span className="signet" aria-hidden="true" /> {it.price}</>}</span>
         <span className="row" style={{ gap: 6 }}>

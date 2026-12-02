@@ -98,4 +98,21 @@ describe('physique des objets', () => {
       expect(Math.abs(b.x - (300 + dx))).toBeLessThan(12)
     }
   })
+
+  it('un saut vers le bas, depuis le bord, ne retombe pas sur le perchoir de départ s’il est ignoré', () => {
+    const from = S('haut', 100, 400, 300), below = S('bas', 0, 1000, 600)
+    const v = hopVelocity(80, 300, 0.55)
+    const b: Body = { x: 392, y: 300, vx: v.vx, vy: v.vy, w: 60, soft: true, ignore: { key: 'haut', y: 300 } }
+    expect(drop(b, [from, below], 200)?.key).toBe('bas')
+    const again: Body = { x: 392, y: 300, vx: v.vx, vy: v.vy, w: 60, soft: true }
+    expect(drop(again, [from, below], 200)?.key).toBe('haut') // le bug d'avant : le petit saut sur place
+  })
+
+  it('un corps qui entre par le côté traverse le bord sans être renvoyé', () => {
+    const b: Body = { x: -40, y: 300, vx: 600, vy: -400, w: 60, enter: true }
+    stepFall(b, 1 / 60, [], 1000, S('sol', 0, 1000, 800))
+    expect(b.x).toBeLessThan(0)
+    for (let i = 0; i < 20; i++) stepFall(b, 1 / 60, [], 1000, S('sol', 0, 1000, 800))
+    expect(b.enter).toBe(false)
+  })
 })

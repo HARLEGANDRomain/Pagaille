@@ -46,7 +46,7 @@ function useResolved(books: CatalogBook[]) {
 function Card({ title, author, pages, hit, onPick }: { title: string; author: string; pages?: number | null; hit?: WorkHit | null; onPick: () => void }) {
   const p = hit?.primary?.pages ?? hit?.pages ?? pages
   return (
-    <div className="rec">
+    <div className="rec" data-perch={`decouvrir:${title}|${author}`}>
       <Cover title={title} author={author} url={hit?.coverUrl} onClick={onPick} />
       <div><b className="bk">{title}</b><br /><span className="muted small">{author}{p ? `, ${p} p.` : ''}</span></div>
       <div><button className="btn sm" onClick={onPick}>Ajouter à ma pile</button></div>

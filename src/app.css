@@ -168,13 +168,10 @@ body.holding-trinket{cursor:grabbing;user-select:none;-webkit-user-select:none}
 .t-stream{stroke-dasharray:1.5 2;animation:t-stream .5s linear infinite}
 @keyframes t-stream{to{stroke-dashoffset:-7}}
 /* Le chat (components/Desk.tsx, components/SceneCat.tsx) : silhouette couchée ou debout, sommeil, regard. */
-.t-body-stand,.t-leg{opacity:0}
-.t-cat:is(.stand,.walk,.air) .t-body-loaf{opacity:0}
-.t-cat:is(.stand,.walk,.air) :is(.t-body-stand,.t-leg){opacity:1}
 .t-leg{transition:transform .16s ease-out}
-.t-cat-headpos,.t-cat-tailpos{transition:transform .22s ease-out}
-.t-cat:is(.stand,.walk,.air) .t-cat-headpos{transform:translate(4px,-7px)}
-.t-cat:is(.stand,.walk,.air) .t-cat-tailpos{transform:translate(0,-15px)}
+.t-cat-headpos,.t-cat-tailpos{transition:transform .3s ease-in-out}
+.t-cat:is(.stand,.walk,.air) .t-cat-headpos{transform:translate(4px,-6px)}
+.t-cat:is(.stand,.walk,.air) .t-cat-tailpos{transform:translate(-1px,-13px)}
 .t-cat.asleep .t-cat-headpos{transform:translate(-1px,3px) rotate(8deg)}
 .t-cat-gaze{transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
 .t-cat-pupils{transition:transform .3s ease-out}
