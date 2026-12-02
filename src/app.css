@@ -74,6 +74,8 @@ dialog.drawer .chatbox.tall{height:calc(100dvh - 140px)}
 .shop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
 .shop-item{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:12px}
 .shop-item.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--mark)}
+/* Prix et bouton toujours en bas de la carte : alignés d'une carte à l'autre, quelle que soit la longueur du texte. */
+.shop-item>.shop-foot{margin-top:auto}
 .shop-item .done{font-weight:700;font-size:.85rem}
 .swatch-shelf{height:84px;display:flex;align-items:flex-end;gap:3px;padding:0 10px;border-bottom:10px solid var(--plank);box-shadow:0 3px 0 var(--plank-edge);border-radius:4px 4px 2px 2px;background:var(--paper)}
 .swatch-shelf i{width:18px;border-radius:2px 2px 0 0;background:#7A2333}.swatch-shelf i:nth-child(1){height:60px}.swatch-shelf i:nth-child(2){height:70px;background:#1F4D45}.swatch-shelf i:nth-child(3){height:52px;background:#1D3F6E}.swatch-shelf i:nth-child(4){height:64px;background:#E0B84A}

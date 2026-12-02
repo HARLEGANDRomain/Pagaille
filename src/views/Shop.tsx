@@ -93,7 +93,7 @@ function ObjCard({ it }: { it: Item }) {
           <button className="chip sm" aria-pressed={d.calm.includes(sel)} onClick={() => desk.setCalm(sel, true)} title="Il reste où tu le poses ; il bouge seulement la tête">Immobile</button>
         </div>
       )}
-      <div className="row" style={{ justifyContent: 'space-between' }}>
+      <div className="row shop-foot" style={{ justifyContent: 'space-between' }}>
         <span className="small num">{copies.length ? `${copies.length} sur ${MAX_COPIES}` : <><span className="signet" aria-hidden="true" /> {it.price}</>}</span>
         <span className="row" style={{ gap: 6 }}>
           {sel && <button className="btn sm" aria-pressed={out} onClick={() => toggle(sel, !out)}>{out ? 'Ranger' : 'Sortir'}</button>}
@@ -275,7 +275,7 @@ export default function Shop() {
                       {trying ? 'Arrêter l’essai' : 'Essayer sur toute l’appli'}
                     </button>
                   )}
-                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                  <div className="row shop-foot" style={{ justifyContent: 'space-between' }}>
                     <span className="small num">{it.price === 0 ? 'Offert' : owned ? 'À toi' : <><span className="signet" aria-hidden="true" /> {it.price}</>}</span>
                     {on ? <span className="done">Utilisé</span>
                       : owned ? <button className="btn sm" disabled={busy === it.id} onClick={() => void act(it)}>Utiliser</button>
