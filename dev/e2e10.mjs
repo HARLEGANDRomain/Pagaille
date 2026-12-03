@@ -29,6 +29,13 @@ await page.keyboard.press('Escape'); await sleep(300)
 
 // 3b. Recherche dans Découvrir
 await page.goto(URL + '#decouvrir', { waitUntil: 'networkidle0' }); await sleep(500)
+const lay = await page.evaluate(() => {
+  const s = document.querySelector('.discover-search').getBoundingClientRect(), t = document.querySelector('.discover-bar .tastes').getBoundingClientRect()
+  const chips = [...document.querySelectorAll('.discover-bar .tastes .chip')].map((c) => c.getBoundingClientRect().right)
+  return { left: s.right <= t.left + 1, sameRow: Math.abs(s.top - t.top) < 4, rightAligned: Math.abs(Math.max(...chips) - t.right) < 2 }
+})
+ok(lay.left && lay.sameRow && lay.rightAligned, 'Découvrir : recherche à gauche, goûts alignés à droite ' + JSON.stringify(lay))
+await page.screenshot({ path: '/tmp/e2e10-decouvrir.png' })
 await page.type('input[aria-label="Chercher un livre"]', 'cornes joe hill'); await sleep(1400)
 let t = await text()
 ok(/Résultats pour « cornes joe hill »/.test(t) && /Cornes/.test(t), 'Découvrir : la recherche affiche des résultats')
@@ -45,8 +52,20 @@ await click(/^Organiser les étagères$/); await sleep(300)
 await page.type('input[aria-label="Nom de la nouvelle étagère"]', 'SF'); await click(/^Créer$/); await sleep(200)
 ok(await click(/^\+ Une saga$/), 'Organiser : étagère proposée en un clic')
 await sleep(200)
-// Monter « Terminés » tout en haut, puis enregistrer
-await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Mettre « Terminés » tout en haut').click()); await sleep(150)
+// Glisser « Terminés » tout en haut par sa poignée, puis enregistrer
+const gr = await page.evaluate(() => {
+  const g = document.querySelector('dialog[open] li[data-id="fini"] .grip').getBoundingClientRect()
+  const top = document.querySelector('dialog[open] .shelf-order li').getBoundingClientRect()
+  return { a: [g.x + g.width / 2, g.y + g.height / 2], b: [g.x + g.width / 2, top.y + 4] }
+})
+await page.mouse.move(...gr.a); await page.mouse.down(); await page.mouse.move(...gr.b, { steps: 14 }); await sleep(100); await page.mouse.up(); await sleep(200)
+ok(await page.evaluate(() => document.querySelector('dialog[open] .shelf-order li').dataset.id === 'fini'), 'Organiser : « Terminés » glissé tout en haut par sa poignée')
+ok(await page.evaluate(() => !document.querySelector('dialog[open] [aria-label*="tout en haut"]')), 'Organiser : plus de flèches')
+// Au clavier : flèche bas puis flèche haut sur la poignée
+await page.focus('dialog[open] li[data-id="fini"] .grip'); await page.keyboard.press('ArrowDown'); await sleep(150)
+const kb = await page.evaluate(() => [...document.querySelectorAll('dialog[open] .shelf-order li')].map((l) => l.dataset.id).indexOf('fini'))
+await page.keyboard.press('ArrowUp'); await sleep(150)
+ok(kb === 1 && await page.evaluate(() => document.querySelector('dialog[open] .shelf-order li').dataset.id === 'fini' && document.activeElement.classList.contains('grip')), 'Organiser : la poignée se déplace aussi au clavier et garde le focus')
 await click(/^Enregistrer$/); await sleep(500)
 const order = await page.evaluate(() => [...document.querySelectorAll('.shelves .shelf-label h3')].map((h) => h.firstChild.textContent.trim()))
 ok(order[0] === 'Terminés' && order.includes('SF') && order.includes('Une saga'), 'Étagères : ordre enregistré (Terminés en haut) et nouvelles étagères : ' + order.join(' | '))
@@ -175,6 +194,17 @@ await page.goto(URL + '#bibliotheque', { waitUntil: 'networkidle0' }); await sle
 await click(/^Organiser les étagères$/); await sleep(300)
 const over = await page.evaluate(() => { const d = document.querySelector('dialog[open]'); return d.scrollWidth - d.clientWidth })
 ok(over <= 1, 'Téléphone : « Organiser » tient dans la largeur')
+// Au doigt : glisser la poignée de la dernière étagère vers le haut
+const tg = await page.evaluate(() => { const l = [...document.querySelectorAll('dialog[open] .shelf-order li')]; const g = l.at(-1).querySelector('.grip').getBoundingClientRect(); const t = l[0].getBoundingClientRect(); return { id: l.at(-1).dataset.id, a: [g.x + g.width / 2, g.y + g.height / 2], b: [g.x + g.width / 2, t.y + 4] } })
+await page.touchscreen.touchStart(...tg.a)
+for (let k = 1; k <= 12; k++) await page.touchscreen.touchMove(tg.a[0], tg.a[1] + (tg.b[1] - tg.a[1]) * k / 12)
+await page.touchscreen.touchEnd(); await sleep(200)
+ok(await page.evaluate((id) => document.querySelector('dialog[open] .shelf-order li').dataset.id === id, tg.id), 'Téléphone : glisser au doigt la dernière étagère tout en haut')
+await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true })
+await page.screenshot({ path: '/tmp/e2e10-tel.png' })
+await page.keyboard.press('Escape'); await sleep(300)
+await page.goto(URL + '#decouvrir', { waitUntil: 'networkidle0' }); await sleep(400)
+ok(await page.evaluate(() => { const s = document.querySelector('.discover-search').getBoundingClientRect(), t = document.querySelector('.discover-bar .tastes').getBoundingClientRect(); return t.top >= s.bottom }), 'Téléphone : recherche au-dessus des goûts')
 await page.screenshot({ path: '/tmp/e2e10-tel.png' })
 
 ok(!errors.length, 'aucune erreur JS' + (errors.length ? ' : ' + errors.join(' ; ') : ''))

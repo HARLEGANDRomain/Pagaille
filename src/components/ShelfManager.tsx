@@ -1,6 +1,6 @@
-/* Organiser les étagères : créer, renommer, supprimer, changer l'ordre (y compris tout en haut / tout en bas).
-   On travaille sur un brouillon, enregistré d'un coup. */
-import { useState } from 'react'
+/* Organiser les étagères : créer, renommer, supprimer, changer l'ordre en glissant la poignée ⠿
+   (souris, doigt ou stylet ; au clavier : flèches sur la poignée). On travaille sur un brouillon, enregistré d'un coup. */
+import { useRef, useState } from 'react'
 import { explain } from '../lib/supabase'
 import { isStatusShelf, labelOf, layoutOf, MAX_CUSTOM, moveShelf, newShelfId, SUGGESTED } from '../lib/shelves'
 import { DlgHead, Err, Modal, useToast } from '../lib/ui'
@@ -30,7 +30,50 @@ export default function ShelfManager({ onClose }: { onClose: () => void }) {
   }
   const rename = (id: string, v: string) => setDraft(draft.map((d) => (d.id === id ? { ...d, name: v.slice(0, 40) } : d)))
   const remove = (id: string) => setDraft(draft.filter((d) => d.id !== id))
-  const move = (id: string, by: number) => setDraft(moveShelf(draft, id, by))
+
+  // Glisser-déposer : la ligne suit le pointeur ; l'ordre change dès qu'on passe le milieu d'une voisine.
+  const listRef = useRef<HTMLOListElement>(null)
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [said, setSaid] = useState('') // annonce pour les lecteurs d'écran
+  const onGripDown = (e: React.PointerEvent, id: string) => {
+    if (e.button) return
+    e.preventDefault()
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDragId(id)
+  }
+  const onGripMove = (e: React.PointerEvent) => {
+    if (!dragId || !listRef.current) return
+    const y = e.clientY
+    const rows = [...listRef.current.querySelectorAll<HTMLElement>(':scope > li')]
+    const others = rows.filter((r) => r.dataset.id !== dragId)
+    const at = others.filter((r) => { const b = r.getBoundingClientRect(); return b.top + b.height / 2 < y }).length
+    const order = others.map((r) => r.dataset.id!)
+    order.splice(at, 0, dragId)
+    setDraft((d) => {
+      if (order.join() === d.map((x) => x.id).join()) return d
+      return order.map((id) => d.find((x) => x.id === id)!).filter(Boolean)
+    })
+    // Près du bord du panneau, il défile pour atteindre une étagère lointaine.
+    const box = listRef.current.closest('dialog')
+    if (box) { const r = box.getBoundingClientRect(); if (y < r.top + 70) box.scrollBy(0, -10); else if (y > r.bottom - 70) box.scrollBy(0, 10) }
+  }
+  const onGripUp = () => {
+    if (!dragId) return
+    const i = draft.findIndex((d) => d.id === dragId)
+    setSaid(`« ${labelOf(draft[i])} » en position ${i + 1} sur ${draft.length}.`)
+    setDragId(null)
+  }
+  const onGripKey = (e: React.KeyboardEvent, id: string) => {
+    const by = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : e.key === 'Home' ? -Infinity : e.key === 'End' ? Infinity : 0
+    if (!by) return
+    e.preventDefault()
+    const next = moveShelf(draft, id, by)
+    setDraft(next)
+    const i = next.findIndex((d) => d.id === id)
+    setSaid(`« ${labelOf(next[i])} » en position ${i + 1} sur ${next.length}.`)
+    // La poignée garde le focus après le déplacement de la ligne.
+    requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`li[data-id="${id}"] .grip`)?.focus())
+  }
 
   async function save() {
     const clean = draft.map((d) => (isStatusShelf(d.id) ? { id: d.id, shown: d.shown !== false } : { id: d.id, name: (d.name ?? '').trim() || 'Sans nom', shown: d.shown !== false }))
@@ -61,27 +104,26 @@ export default function ShelfManager({ onClose }: { onClose: () => void }) {
         </div>
       )}
       <Err>{error}</Err>
-      <ol className="shelf-order" aria-label="Ordre des étagères, de haut en bas">
+      <p className="muted small">Glisse la poignée ⠿ pour changer l’ordre : la première étagère sera tout en haut de ta bibliothèque.</p>
+      <ol ref={listRef} className={`shelf-order${dragId ? ' sorting' : ''}`} aria-label="Ordre des étagères, de haut en bas">
         {draft.map((d, i) => {
           const custom = !isStatusShelf(d.id)
           return (
-            <li key={d.id}>
-              <span className="num muted small" aria-hidden="true">{i + 1}</span>
+            <li key={d.id} data-id={d.id} className={dragId === d.id ? 'dragging' : undefined}>
+              <button type="button" className="grip" aria-label={`Déplacer « ${labelOf(d)} », position ${i + 1} sur ${draft.length}. Flèches haut et bas pour déplacer.`}
+                onPointerDown={(e) => onGripDown(e, d.id)} onPointerMove={onGripMove} onPointerUp={onGripUp} onPointerCancel={onGripUp} onKeyDown={(e) => onGripKey(e, d.id)}>⠿</button>
               {custom
                 ? <input value={d.name ?? ''} onChange={(e) => rename(d.id, e.target.value)} aria-label={`Nom de l’étagère ${i + 1}`} maxLength={40} />
                 : <span className="so-name">{labelOf(d)} <span className="muted small">· statut</span></span>}
               {custom && <span className="muted small num so-count">{count(d.id)} livre{count(d.id) > 1 ? 's' : ''}</span>}
               <span className="so-btns">
-                <button type="button" className="icon-btn" onClick={() => move(d.id, -Infinity)} disabled={i === 0} aria-label={`Mettre « ${labelOf(d)} » tout en haut`} title="Tout en haut">⤒</button>
-                <button type="button" className="icon-btn" onClick={() => move(d.id, -1)} disabled={i === 0} aria-label={`Monter « ${labelOf(d)} »`} title="Monter">↑</button>
-                <button type="button" className="icon-btn" onClick={() => move(d.id, 1)} disabled={i === draft.length - 1} aria-label={`Descendre « ${labelOf(d)} »`} title="Descendre">↓</button>
-                <button type="button" className="icon-btn" onClick={() => move(d.id, Infinity)} disabled={i === draft.length - 1} aria-label={`Mettre « ${labelOf(d)} » tout en bas`} title="Tout en bas">⤓</button>
                 {custom && <button type="button" className="icon-btn danger" onClick={() => remove(d.id)} aria-label={`Supprimer l’étagère « ${labelOf(d)} »`} title="Supprimer l’étagère (les livres restent)">×</button>}
               </span>
             </li>
           )
         })}
       </ol>
+      <span className="sr-only" role="status" aria-live="polite">{said}</span>
       <p className="muted small">Supprimer une étagère ne retire aucun livre : ils restent sur leur étagère de statut. Les étagères de statut (En cours, Terminés…) ne se suppriment pas. Ce que voit ton cercle se règle dans ton profil.</p>
       <div className="row">
         <button className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button>

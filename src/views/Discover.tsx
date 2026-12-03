@@ -156,9 +156,21 @@ export default function Discover({ onPick }: { onPick: (p: DiscoverPick) => void
           <p className="muted" style={{ marginTop: 8, maxWidth: '62ch' }}>Uniquement des livres absents de ta bibliothèque. Dis ce que tu aimes, la sélection suit.</p>
         </div>
       </div>
-      <form role="search" className="discover-search" onSubmit={(e) => e.preventDefault()}>
-        <input className="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un livre : titre, auteur ou ISBN" aria-label="Chercher un livre" enterKeyHint="search" />
-      </form>
+      {/* Recherche à gauche, goûts alignés à droite (empilés sur téléphone). */}
+      <div className="discover-bar">
+        <form role="search" className="discover-search" onSubmit={(e) => e.preventDefault()}>
+          <input className="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un livre : titre, auteur ou ISBN" aria-label="Chercher un livre" enterKeyHint="search" />
+        </form>
+        <div className="tastes" role="group" aria-label="Tes goûts">
+          {shownFamilies.map((f) => (
+            <div key={f.family} className="row" style={{ gap: 6 }}>
+              {allGenres && <span className="small muted fam">{f.family}</span>}
+              {f.genres.map((g) => <button key={g} className="chip" aria-pressed={tastes.includes(g)} onClick={() => void toggle(g)}>{short(g)}</button>)}
+            </div>
+          ))}
+          <div><button className="btn ghost sm" onClick={() => setAllGenres(!allGenres)}>{allGenres ? 'Moins de genres' : 'Voir les 34 genres'}</button></div>
+        </div>
+      </div>
       {q.trim().length >= 2 && (
         <section aria-live="polite">
           <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -178,15 +190,6 @@ export default function Discover({ onPick }: { onPick: (p: DiscoverPick) => void
           )}
         </section>
       )}
-      <div className="tastes" role="group" aria-label="Tes goûts">
-        {shownFamilies.map((f) => (
-          <div key={f.family} className="row" style={{ gap: 6 }}>
-            {allGenres && <span className="small muted fam">{f.family}</span>}
-            {f.genres.map((g) => <button key={g} className="chip" aria-pressed={tastes.includes(g)} onClick={() => void toggle(g)}>{short(g)}</button>)}
-          </div>
-        ))}
-        <div><button className="btn ghost sm" onClick={() => setAllGenres(!allGenres)}>{allGenres ? 'Moins de genres' : 'Voir les 34 genres'}</button></div>
-      </div>
       {!tastes.length && <p className="panel small" style={{ marginBottom: 24 }} data-perch="zone:gouts">Choisis un ou plusieurs genres ci-dessus : la section « Dans tes goûts » apparaîtra en tête.</p>}
       <Sec h="Dans tes goûts" p={tastes.length ? `D’après ${tastes.map(short).join(', ')}.` : ''} arr={sections.taste} more={extra} />
       <Sec h="Du moment" p="Les prix de l’automne et ce dont on parle." arr={sections.moment} />

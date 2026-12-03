@@ -99,7 +99,10 @@ dialog.drawer .chatbox.tall{height:calc(100dvh - 140px)}
 
 /* étagères sur plusieurs planches */
 .shelf-stack{display:flex;flex-direction:column;gap:18px}
-.shelf{overflow:visible}
+.shelf{overflow:visible;overflow-x:clip;overflow-clip-margin:12px}
+/* Avant la première mesure, toutes les tranches sont sur une seule rangée : la planche ne doit jamais élargir la page
+   (sur téléphone, la page passait à ~600 px de large et tout était dézoomé). */
+.shelves>*,.shelf-stack{min-width:0}
 .more-pile{margin-left:auto;align-self:flex-end;border:0;background:none;padding:0 4px;display:flex;flex-direction:column-reverse;align-items:center;gap:2px;color:inherit}
 .more-pile i{display:block;width:56px;height:9px;border-radius:2px;box-shadow:inset 0 -1.5px 0 rgba(0,0,0,.25)}
 .more-pile i:nth-child(odd){transform:translateX(3px)}
@@ -246,7 +249,12 @@ button.room-seat:hover .avatar,button.room-seat:focus-visible .avatar{transform:
 .shelf-tag{margin-left:8px;font:600 .68rem/1 var(--sans,inherit);text-transform:uppercase;letter-spacing:.06em;padding:3px 6px;border-radius:4px;border:1px solid var(--line);color:var(--ink-2);vertical-align:middle}
 /* Organiser les étagères */
 .shelf-order{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;border-top:1px solid var(--line)}
-.shelf-order li{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.shelf-order li{display:grid;grid-template-columns:36px minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid var(--line);background:var(--paper,var(--surface));transition:box-shadow .15s,background .15s}
+.grip{width:36px;height:40px;border:0;background:none;color:var(--ink-2);font-size:1.3rem;line-height:1;cursor:grab;touch-action:none;border-radius:6px;padding:0}
+.grip:hover{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+.grip:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.shelf-order.sorting,.shelf-order.sorting *{cursor:grabbing !important;user-select:none}
+.shelf-order li.dragging{position:relative;z-index:1;background:color-mix(in srgb,var(--mark) 30%,var(--surface));box-shadow:0 10px 22px -10px rgba(10,15,40,.45);border-radius:6px}
 .shelf-order input{border:1.5px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 8px;font-size:.95rem;width:100%;min-width:0}
 .shelf-order .so-name{font-weight:600}
 .so-btns{display:flex;gap:2px}
@@ -254,7 +262,7 @@ button.room-seat:hover .avatar,button.room-seat:focus-visible .avatar{transform:
 .icon-btn:hover:not(:disabled){border-color:var(--ink)}
 .icon-btn:disabled{opacity:.3}
 .icon-btn.danger:hover{border-color:#B5423A;color:#B5423A}
-@media (max-width:520px){.shelf-order li{grid-template-columns:18px minmax(0,1fr)}.shelf-order .so-count{display:none}.so-btns{grid-column:2}}
+@media (max-width:520px){.shelf-order li{grid-template-columns:36px minmax(0,1fr) auto}.shelf-order .so-count{display:none}}
 /* Couleur de tranche */
 .spine-color{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:end}
 .spine-preview{display:flex;align-items:flex-end;padding:8px 12px 0;border-bottom:8px solid var(--plank);box-shadow:0 2px 0 var(--plank-edge);border-radius:0 0 3px 3px;min-height:120px}
@@ -276,9 +284,13 @@ input[type="color"]{width:44px;height:34px;padding:2px;border:1.5px solid var(--
 .shown-shelves{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:0;display:flex;flex-direction:column;gap:8px}
 .shown-shelves legend{font-weight:600;padding:0 4px}
 .check-row{width:fit-content;max-width:100%}
-/* Découvrir : recherche */
-.discover-search{margin-bottom:24px}
-.discover-search .search{max-width:560px;font-size:1.05rem;padding:12px 14px}
+/* Découvrir : recherche à gauche, goûts alignés à droite */
+.discover-bar{display:flex;align-items:flex-start;justify-content:space-between;gap:16px 32px;margin-bottom:32px}
+.discover-search{flex:0 1 380px;min-width:240px}
+.discover-search .search{font-size:1.05rem;padding:12px 14px}
+.discover-bar .tastes{flex:1 1 0;min-width:0;margin-bottom:0;align-items:flex-end}
+.discover-bar .tastes .row{justify-content:flex-end}
+@media (max-width:860px){.discover-bar{flex-direction:column;align-items:stretch}.discover-search{flex:none}.discover-bar .tastes{align-items:flex-start}.discover-bar .tastes .row{justify-content:flex-start}}
 /* Lectures planifiées */
 .plans{border-top:1px solid var(--line);padding-top:12px}
 .plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
