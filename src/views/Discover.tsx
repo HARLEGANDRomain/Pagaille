@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CATALOG, type CatalogBook } from '../lib/catalog'
 import { norm } from '../lib/logic'
 import { GENRE_FAMILIES, GOOGLE_SUBJECT, short, upgradeGenre } from '../lib/genres'
@@ -78,6 +78,7 @@ export default function Discover({ onPick }: { onPick: (p: DiscoverPick) => void
   const [allGenres, setAllGenres] = useState(false)
   const [extra, setExtra] = useState<WorkHit[]>([])
   const [q, setQ] = useState('')
+  const [refine, setRefine] = useState('')
   const found = useSearch(q)
   const have = useMemo(() => new Set(st.books.map((b) => norm(b.work.title))), [st.books])
 
@@ -146,55 +147,97 @@ export default function Discover({ onPick }: { onPick: (p: DiscoverPick) => void
       </section>
     ) : null
 
-  const shownFamilies = allGenres ? GENRE_FAMILIES : GENRE_FAMILIES.map((f) => ({ ...f, genres: f.genres.filter((g) => tastes.includes(g) || ['Littérature contemporaine', 'Fantasy', 'Science-fiction', 'Polar', 'Thriller', 'Romance', 'BD', 'Manga', 'Essai', 'Horreur'].includes(g)) })).filter((f) => f.genres.length)
+  // Recherche : affinage par genre, seulement avec les genres présents dans les résultats.
+  const hitGenres = (h: WorkHit) => (h.genres?.length ? h.genres : [h.genre]).map(upgradeGenre)
+  const resultGenres = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const h of found.hits) for (const g of new Set(hitGenres(h))) n.set(g, (n.get(g) ?? 0) + 1)
+    return [...n.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)
+  }, [found.hits])
+  const hits = refine ? found.hits.filter((h) => hitGenres(h).includes(refine)) : found.hits
+  useEffect(() => setRefine(''), [found.q])
+  const searching = q.trim().length >= 2
+  const searchRef = useRef<HTMLInputElement>(null)
+  const clear = () => { setQ(''); searchRef.current?.focus() }
 
   return (
     <>
       <div className="head">
         <div>
           <h1>Découvrir</h1>
-          <p className="muted" style={{ marginTop: 8, maxWidth: '62ch' }}>Uniquement des livres absents de ta bibliothèque. Dis ce que tu aimes, la sélection suit.</p>
+          <p className="muted" style={{ marginTop: 8, maxWidth: '62ch' }}>Cherche un livre précis, ou laisse-toi guider par tes genres préférés.</p>
         </div>
       </div>
-      {/* Recherche à gauche, goûts alignés à droite (empilés sur téléphone). */}
-      <div className="discover-bar">
-        <form role="search" className="discover-search" onSubmit={(e) => e.preventDefault()}>
-          <input className="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un livre : titre, auteur ou ISBN" aria-label="Chercher un livre" enterKeyHint="search" />
+
+      {/* Une seule barre d'outils : la recherche en grand, puis tes genres (ce qui oriente la sélection) juste dessous. */}
+      <div className="discover-tools" data-perch="zone:gouts">
+        <form role="search" className="searchbox" onSubmit={(e) => { e.preventDefault(); searchRef.current?.blur() }}>
+          <svg className="searchbox-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5 21 21" /></svg>
+          <input ref={searchRef} type="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.preventDefault(); e.stopPropagation(); setQ('') } }}
+            placeholder="Titre, auteur ou ISBN" aria-label="Chercher un livre" enterKeyHint="search" autoComplete="off" spellCheck={false} />
+          {q && <button type="button" className="searchbox-clear" onClick={clear} aria-label="Effacer la recherche">×</button>}
         </form>
-        <div className="tastes" role="group" aria-label="Tes goûts">
-          {shownFamilies.map((f) => (
-            <div key={f.family} className="row" style={{ gap: 6 }}>
-              {allGenres && <span className="small muted fam">{f.family}</span>}
-              {f.genres.map((g) => <button key={g} className="chip" aria-pressed={tastes.includes(g)} onClick={() => void toggle(g)}>{short(g)}</button>)}
+
+        {!searching && (
+          <div className="genre-bar">
+            <span className="genre-bar-label">Tes genres</span>
+            <div className="genre-bar-chips" role="group" aria-label="Tes genres préférés">
+              {tastes.map((g) => (
+                <button key={g} className="chip sm on" onClick={() => void toggle(g)} aria-label={`Retirer ${g} de tes genres`}>{short(g)} <span aria-hidden="true">×</span></button>
+              ))}
+              {!tastes.length && <span className="muted small">Aucun pour l’instant : choisis-en pour avoir une sélection à ton goût.</span>}
+              <button className="chip sm add" aria-expanded={allGenres} aria-controls="genre-panel" onClick={() => setAllGenres(!allGenres)}>{allGenres ? 'Fermer' : tastes.length ? '+ Modifier' : '+ Choisir mes genres'}</button>
             </div>
-          ))}
-          <div><button className="btn ghost sm" onClick={() => setAllGenres(!allGenres)}>{allGenres ? 'Moins de genres' : 'Voir les 34 genres'}</button></div>
-        </div>
-      </div>
-      {q.trim().length >= 2 && (
-        <section aria-live="polite">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2>Résultats pour « {q.trim()} »</h2>
-            <button className="btn ghost sm" onClick={() => setQ('')}>Effacer la recherche</button>
           </div>
-          {found.loading && <p className="muted small" role="status" style={{ marginTop: 8 }}>Recherche…</p>}
+        )}
+        {!searching && allGenres && (
+          <div id="genre-panel" className="genre-panel" role="group" aria-label="Tous les genres">
+            {GENRE_FAMILIES.map((f) => (
+              <div key={f.family} className="genre-fam">
+                <span className="small muted">{f.family}</span>
+                <div className="row" style={{ gap: 6 }}>
+                  {f.genres.map((g) => <button key={g} className="chip sm" aria-pressed={tastes.includes(g)} onClick={() => void toggle(g)}>{short(g)}</button>)}
+                </div>
+              </div>
+            ))}
+            <div><button className="btn primary sm" onClick={() => setAllGenres(false)}>Terminé</button></div>
+          </div>
+        )}
+      </div>
+
+      {searching ? (
+        <section aria-live="polite" className="results">
+          <div className="results-head">
+            <p className="small muted" role="status">
+              {found.loading || found.q !== q.trim() ? 'Recherche…' : found.error ? '' : `${hits.length} résultat${hits.length > 1 ? 's' : ''} pour « ${found.q} »`}
+            </p>
+            {resultGenres.length > 1 && !found.loading && (
+              <div className="row" style={{ gap: 6 }} role="group" aria-label="Affiner par genre">
+                <button className="chip sm" aria-pressed={!refine} onClick={() => setRefine('')}>Tous</button>
+                {resultGenres.map(([g, n]) => <button key={g} className="chip sm" aria-pressed={refine === g} onClick={() => setRefine(refine === g ? '' : g)}>{short(g)} <span className="muted num">{n}</span></button>)}
+              </div>
+            )}
+          </div>
           {found.error && <p className="err" role="alert">{found.error}</p>}
           {!found.loading && !found.error && found.q === q.trim() && !found.hits.length && <p className="empty">Aucun livre trouvé. Essaie avec moins de mots, ou le nom de l’auteur.</p>}
-          {found.hits.length > 0 && (
-            <div className="grid" style={{ marginTop: 18 }}>
-              {found.hits.map((h, i) => (
+          {hits.length > 0 && (
+            <div className="grid">
+              {hits.map((h, i) => (
                 <Card key={(h.olWorkId ?? h.title + h.author) + i} title={h.title} author={h.author} hit={h} owned={have.has(norm(h.title))}
                   onPick={() => onPick({ title: h.title, author: h.author, pages: h.primary?.pages ?? h.pages, genre: h.genre, hit: h, description: h.description })} />
               ))}
             </div>
           )}
+          <div style={{ marginTop: 24 }}><button className="btn ghost sm" onClick={clear}>Revenir à la sélection</button></div>
         </section>
+      ) : (
+        <>
+        <Sec h="Dans tes goûts" p={tastes.length ? `D’après ${tastes.map(short).join(', ')}.` : ''} arr={sections.taste} more={extra} />
+        <Sec h="Du moment" p="Les prix de l’automne et ce dont on parle." arr={sections.moment} />
+        <Sec h="Les classiques qui se lisent bien" p="Ceux qu’on cite sans les avoir ouverts." arr={sections.classic} />
+        {sections.empty && !extra.length && <p className="empty">Tu as tout ajouté. Respect.</p>}
+        </>
       )}
-      {!tastes.length && <p className="panel small" style={{ marginBottom: 24 }} data-perch="zone:gouts">Choisis un ou plusieurs genres ci-dessus : la section « Dans tes goûts » apparaîtra en tête.</p>}
-      <Sec h="Dans tes goûts" p={tastes.length ? `D’après ${tastes.map(short).join(', ')}.` : ''} arr={sections.taste} more={extra} />
-      <Sec h="Du moment" p="Les prix de l’automne et ce dont on parle." arr={sections.moment} />
-      <Sec h="Les classiques qui se lisent bien" p="Ceux qu’on cite sans les avoir ouverts." arr={sections.classic} />
-      {sections.empty && !extra.length && <p className="empty">Tu as tout ajouté. Respect.</p>}
     </>
   )
 }

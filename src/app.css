@@ -284,13 +284,27 @@ input[type="color"]{width:44px;height:34px;padding:2px;border:1.5px solid var(--
 .shown-shelves{border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin:0;display:flex;flex-direction:column;gap:8px}
 .shown-shelves legend{font-weight:600;padding:0 4px}
 .check-row{width:fit-content;max-width:100%}
-/* Découvrir : recherche à gauche, goûts alignés à droite */
-.discover-bar{display:flex;align-items:flex-start;justify-content:space-between;gap:16px 32px;margin-bottom:32px}
-.discover-search{flex:0 1 380px;min-width:240px}
-.discover-search .search{font-size:1.05rem;padding:12px 14px}
-.discover-bar .tastes{flex:1 1 0;min-width:0;margin-bottom:0;align-items:flex-end}
-.discover-bar .tastes .row{justify-content:flex-end}
-@media (max-width:860px){.discover-bar{flex-direction:column;align-items:stretch}.discover-search{flex:none}.discover-bar .tastes{align-items:flex-start}.discover-bar .tastes .row{justify-content:flex-start}}
+/* Découvrir : une barre d'outils — recherche en grand avec loupe, puis « Tes genres » (puces actives + panneau complet) */
+.discover-tools{display:flex;flex-direction:column;gap:14px;margin-bottom:36px;max-width:760px}
+.searchbox{position:relative;display:flex;align-items:center}
+.searchbox input{width:100%;font-size:1.05rem;padding:14px 46px 14px 48px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;transition:border-color .15s,box-shadow .15s}
+.searchbox input::placeholder{color:var(--ink-2)}
+.searchbox input:focus{outline:none;border-color:var(--ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--mark) 55%,transparent)}
+.searchbox input::-webkit-search-cancel-button{display:none}
+.searchbox-ico{position:absolute;left:16px;color:var(--ink-2);pointer-events:none}
+.searchbox:focus-within .searchbox-ico{color:var(--ink)}
+.searchbox-clear{position:absolute;right:8px;width:34px;height:34px;border:0;border-radius:50%;background:none;color:var(--ink-2);font-size:1.4rem;line-height:1;display:grid;place-items:center}
+.searchbox-clear:hover{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)}
+.genre-bar{display:flex;align-items:baseline;gap:12px}
+.genre-bar-label{font-weight:600;font-size:.875rem;white-space:nowrap;flex:none}
+.genre-bar-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.chip.on{background:var(--ink);color:var(--paper,#fff);border-color:var(--ink)}
+.chip.on span{opacity:.7;margin-left:2px}
+.chip.add{border-style:dashed}
+.genre-panel{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.genre-fam{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 12px;align-items:baseline}
+.results-head{display:flex;flex-direction:column;gap:10px;margin-bottom:18px}
+@media (max-width:640px){.genre-bar{flex-direction:column;gap:6px}.genre-fam{grid-template-columns:1fr}}
 /* Lectures planifiées */
 .plans{border-top:1px solid var(--line);padding-top:12px}
 .plan-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
