@@ -22,11 +22,21 @@ export default function ChatPanel({ circleId, tall = false, dark = false, autoFo
   const id = circleId ?? chat.active ?? st.circles[0]?.id
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
-  const end = useRef<HTMLDivElement>(null)
+  const log = useRef<HTMLDivElement>(null)
+  const atBottom = useRef(true) // la personne est-elle en bas du fil ? (sinon elle relit, on ne la dérange pas)
+  const lastMine = useRef(false)
   const msgs = id ? chat.messages(id) : []
   const members = id ? chat.members(id) : []
 
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [msgs.length, id])
+  // On fait défiler LE FIL seulement, jamais la page : scrollIntoView déplaçait toute la page à chaque message.
+  // Nouveau message : on descend si on était déjà en bas, ou si c'est le sien ; sinon on laisse lire.
+  const mineLast = msgs.length > 0 && msgs[msgs.length - 1].user_id === st.uid
+  lastMine.current = mineLast
+  useEffect(() => {
+    const el = log.current
+    if (el && (atBottom.current || lastMine.current)) el.scrollTop = el.scrollHeight
+  }, [msgs.length])
+  useEffect(() => { const el = log.current; if (el) { el.scrollTop = el.scrollHeight; atBottom.current = true } }, [id])
   // Visible = lu (seulement si l'onglet est au premier plan).
   useEffect(() => { if (id && document.visibilityState === 'visible') chat.markRead(id) }, [id, msgs.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -50,7 +60,7 @@ export default function ChatPanel({ circleId, tall = false, dark = false, autoFo
           })}
         </div>
       )}
-      <div className="chat" aria-live="polite" role="log">
+      <div ref={log} className="chat" aria-live="polite" role="log" onScroll={(e) => { const el = e.currentTarget; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40 }}>
         {!msgs.length && <p className="empty small">Personne n’a encore écrit. Lance la discussion.</p>}
         {msgs.map((m, i) => {
           const mine = m.user_id === st.uid
@@ -72,7 +82,6 @@ export default function ChatPanel({ circleId, tall = false, dark = false, autoFo
             </div>
           )
         })}
-        <div ref={end} />
       </div>
       <form className="row" onSubmit={send} style={{ flexWrap: 'nowrap' }}>
         <input className="search" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} placeholder="Écrire au cercle" aria-label="Ton message" autoComplete="off" autoFocus={autoFocus} enterKeyHint="send" />

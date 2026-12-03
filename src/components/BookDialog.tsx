@@ -266,7 +266,10 @@ export default function BookDialog({ id, onClose, onRead }: { id: string; onClos
           <div><button className="btn ghost sm" onClick={() => setEditGenres(false)}>Terminé</button></div>
         </div>
       ) : (
-        <div><button className="btn ghost sm" onClick={() => setEditGenres(true)}>Modifier les genres</button></div>
+        <div className="stack" style={{ gap: 6 }}>
+          <p className="small muted">Ce livre n’est pas rangé dans le bon genre ?</p>
+          <div className="row"><button className="btn sm" onClick={() => setEditGenres(true)}>Modifier les genres</button></div>
+        </div>
       )}
 
       <div className="stack" style={{ gap: 6 }}>

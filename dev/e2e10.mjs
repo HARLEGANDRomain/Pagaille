@@ -105,6 +105,7 @@ ok(await page.evaluate(() => [...document.querySelectorAll('.spine')].filter((s)
 await page.evaluate(() => [...document.querySelectorAll('.spine')].find((s) => s.title === 'Dune').click()); await sleep(500)
 t = await page.evaluate(() => document.querySelector('dialog[open]').innerText)
 ok(!/Page atteinte/.test(t), 'Fiche : le curseur « Page atteinte » a disparu')
+ok(await page.evaluate(() => { const b = [...document.querySelectorAll('dialog[open] button')]; const g = b.find((x) => x.textContent === 'Modifier les genres'), e = b.find((x) => x.textContent === 'Changer d’édition'); return g && e && g.className === e.className }), 'Fiche : « Modifier les genres » a la même allure que « Changer d’édition »')
 ok(/Couleur de la tranche/.test(t), 'Fiche : réglage de la couleur de la tranche')
 ok(/SF/.test(t) && /Favoris/.test(t), 'Fiche : étagères perso proposées en étiquettes')
 await page.evaluate(() => [...document.querySelectorAll('dialog[open] .swatch')].find((b) => b.getAttribute('aria-label') === 'Tranche #F2EDE4').click()); await sleep(400)
@@ -177,6 +178,14 @@ await page.evaluate(() => [...document.querySelectorAll('dialog[open] .spine')].
 ok(/George R\. R\. Martin/.test(await page.evaluate(() => document.querySelector('dialog[open]').innerText)), 'Ami : toucher une tranche affiche le livre')
 await page.screenshot({ path: '/tmp/e2e10-ami.png' })
 await page.keyboard.press('Escape'); await sleep(300)
+
+// Discussion : envoyer un message ne fait pas bouger la page, seulement le fil
+await page.evaluate(() => window.scrollTo(0, 900)); await sleep(200)
+const y0 = await page.evaluate(() => scrollY)
+await page.type('.chatbox input[aria-label="Ton message"]', 'Test sans saut de page')
+await page.evaluate(() => [...document.querySelectorAll('.chatbox button')].find((b) => b.textContent === 'Envoyer').click()); await sleep(600)
+const chatState = await page.evaluate(() => { const c = document.querySelector('.chatbox .chat'); return { y: scrollY, bottom: c.scrollHeight - c.scrollTop - c.clientHeight < 4, last: c.innerText.includes('Test sans saut de page') } })
+ok(chatState.y === y0 && chatState.bottom && chatState.last, `Discussion : la page ne bouge pas (${y0} → ${chatState.y}), le fil descend au dernier message`)
 
 // 9. Planifier une lecture commune
 ok(await click(/^Planifier$/), 'Cercle : bouton « Planifier »')
