@@ -43,15 +43,33 @@ function useResolved(books: CatalogBook[]) {
   return map
 }
 
-function Card({ title, author, pages, hit, onPick }: { title: string; author: string; pages?: number | null; hit?: WorkHit | null; onPick: () => void }) {
+function Card({ title, author, pages, hit, onPick, owned = false }: { title: string; author: string; pages?: number | null; hit?: WorkHit | null; onPick: () => void; owned?: boolean }) {
   const p = hit?.primary?.pages ?? hit?.pages ?? pages
   return (
     <div className="rec" data-perch={`decouvrir:${title}|${author}`}>
-      <Cover title={title} author={author} url={hit?.coverUrl} onClick={onPick} />
+      <Cover title={title} author={author} url={hit?.coverUrl} onClick={owned ? undefined : onPick} />
       <div><b className="bk">{title}</b><br /><span className="muted small">{author}{p ? `, ${p} p.` : ''}</span></div>
-      <div><button className="btn sm" onClick={onPick}>Ajouter à ma pile</button></div>
+      <div>{owned ? <span className="muted small">Déjà dans ta bibliothèque</span> : <button className="btn sm" onClick={onPick}>Ajouter à ma pile</button>}</div>
     </div>
   )
+}
+
+/** Recherche libre dans les catalogues (titre, auteur, ISBN), avec un court délai pendant la frappe. */
+function useSearch(q: string) {
+  const [state, setState] = useState<{ q: string; hits: WorkHit[]; loading: boolean; error: string }>({ q: '', hits: [], loading: false, error: '' })
+  useEffect(() => {
+    const v = q.trim()
+    if (v.length < 2) { setState({ q: v, hits: [], loading: false, error: '' }); return }
+    let live = true
+    setState((s) => ({ ...s, loading: true, error: '' }))
+    const t = setTimeout(() => {
+      searchBooks(v)
+        .then((hits) => { if (live) setState({ q: v, hits: hits.slice(0, 18), loading: false, error: '' }) })
+        .catch(() => { if (live) setState({ q: v, hits: [], loading: false, error: 'La recherche ne répond pas. Vérifie ta connexion et réessaie.' }) })
+    }, 350)
+    return () => { live = false; clearTimeout(t) }
+  }, [q])
+  return state
 }
 
 export default function Discover({ onPick }: { onPick: (p: DiscoverPick) => void }) {
@@ -59,6 +77,8 @@ export default function Discover({ onPick }: { onPick: (p: DiscoverPick) => void
   const tastes = st.profile.tastes.map(upgradeGenre)
   const [allGenres, setAllGenres] = useState(false)
   const [extra, setExtra] = useState<WorkHit[]>([])
+  const [q, setQ] = useState('')
+  const found = useSearch(q)
   const have = useMemo(() => new Set(st.books.map((b) => norm(b.work.title))), [st.books])
 
   const sections = useMemo(() => {
@@ -136,6 +156,28 @@ export default function Discover({ onPick }: { onPick: (p: DiscoverPick) => void
           <p className="muted" style={{ marginTop: 8, maxWidth: '62ch' }}>Uniquement des livres absents de ta bibliothèque. Dis ce que tu aimes, la sélection suit.</p>
         </div>
       </div>
+      <form role="search" className="discover-search" onSubmit={(e) => e.preventDefault()}>
+        <input className="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un livre : titre, auteur ou ISBN" aria-label="Chercher un livre" enterKeyHint="search" />
+      </form>
+      {q.trim().length >= 2 && (
+        <section aria-live="polite">
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <h2>Résultats pour « {q.trim()} »</h2>
+            <button className="btn ghost sm" onClick={() => setQ('')}>Effacer la recherche</button>
+          </div>
+          {found.loading && <p className="muted small" role="status" style={{ marginTop: 8 }}>Recherche…</p>}
+          {found.error && <p className="err" role="alert">{found.error}</p>}
+          {!found.loading && !found.error && found.q === q.trim() && !found.hits.length && <p className="empty">Aucun livre trouvé. Essaie avec moins de mots, ou le nom de l’auteur.</p>}
+          {found.hits.length > 0 && (
+            <div className="grid" style={{ marginTop: 18 }}>
+              {found.hits.map((h, i) => (
+                <Card key={(h.olWorkId ?? h.title + h.author) + i} title={h.title} author={h.author} hit={h} owned={have.has(norm(h.title))}
+                  onPick={() => onPick({ title: h.title, author: h.author, pages: h.primary?.pages ?? h.pages, genre: h.genre, hit: h, description: h.description })} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
       <div className="tastes" role="group" aria-label="Tes goûts">
         {shownFamilies.map((f) => (
           <div key={f.family} className="row" style={{ gap: 6 }}>

@@ -1,18 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { explain } from '../lib/supabase'
-import { hash, norm, pct, plural, SPINES, spineColors, STATUS_LABEL, totalOf } from '../lib/logic'
+import { norm, pct, plural, STATUS_LABEL, totalOf } from '../lib/logic'
 import { genresOf, GENRES, short } from '../lib/genres'
+import { booksOn, isStatusShelf, labelOf, layoutOf, spineOf, STATUS_SHELVES } from '../lib/shelves'
 import { Bar, Pill, Spine, spineWidth, useToast } from '../lib/ui'
 import { useStore } from '../lib/store'
-import type { Status, UserBook } from '../types'
-
-type Group = { key: 'cours' | 'lire' | 'fini' | 'aside'; label: string; statuses: Status[] }
-const GROUPS: Group[] = [
-  { key: 'cours', label: 'En cours', statuses: ['cours'] },
-  { key: 'lire', label: 'Pile à lire', statuses: ['lire'] },
-  { key: 'fini', label: 'Terminés', statuses: ['fini'] },
-  { key: 'aside', label: 'Laissés de côté', statuses: ['pause', 'abandon'] },
-]
+import ShelfManager from '../components/ShelfManager'
+import type { ShelfDef, Status, UserBook } from '../types'
 
 const SORTERS: Record<string, (a: UserBook, b: UserBook) => number> = {
   recent: (a, b) => b.added_at.localeCompare(a.added_at),
@@ -20,8 +14,17 @@ const SORTERS: Record<string, (a: UserBook, b: UserBook) => number> = {
   auteur: (a, b) => a.work.author.split(' ').pop()!.localeCompare(b.work.author.split(' ').pop()!, 'fr'),
   avance: (a, b) => pct(b) - pct(a),
   note: (a, b) => (b.rating ?? 0) - (a.rating ?? 0),
-  couleur: (a, b) => (hash(a.work.title) % SPINES.length) - (hash(b.work.title) % SPINES.length),
+  couleur: (a, b) => hue(spineOf(a)[0]) - hue(spineOf(b)[0]),
   genre: (a, b) => genresOf(a)[0].localeCompare(genresOf(b)[0], 'fr') || a.work.title.localeCompare(b.work.title, 'fr'),
+}
+
+/** Teinte (0–360, gris à la fin) : trier par couleur range aussi les couleurs choisies à la main. */
+function hue(hex: string) {
+  const n = parseInt(hex.slice(1), 16), r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn
+  if (d < 0.08) return 400 + mx * 100
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4
+  return (h * 60 + 360) % 360
 }
 
 const GAP = 3, PAD = 24, MORE_W = 74, MAX_ROWS = 2
@@ -40,7 +43,7 @@ export function splitRows(widths: number[], avail: number, firstReserve = 0): nu
 
 /* Une étagère : autant de planches que nécessaire. Au-delà de deux planches, la suite se replie
    en une petite pile « +N » au bout de la dernière planche ; un clic la déplie. */
-function Shelf({ k, books, empty }: { k: string; books: UserBook[]; empty: string }) {
+export function Shelf({ k, books, empty, readOnly = false, onSpine }: { k: string; books: UserBook[]; empty: string; readOnly?: boolean; onSpine?: (b: UserBook) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [w, setW] = useState(0)
   const [open, setOpen] = useState(false)
@@ -53,7 +56,7 @@ function Shelf({ k, books, empty }: { k: string; books: UserBook[]; empty: strin
   }, [])
   const avail = Math.max(120, w - PAD)
   const rows = w ? splitRows(books.map(spineWidth), avail) : [books.map((_, i) => i)]
-  let shown = open ? rows : rows.slice(0, MAX_ROWS)
+  let shown = !books.length ? [] : open ? rows : rows.slice(0, MAX_ROWS)
   let hidden: number[] = []
   if (!open && rows.length > MAX_ROWS) {
     // Place pour la pile « +N » au bout de la dernière planche visible.
@@ -63,15 +66,19 @@ function Shelf({ k, books, empty }: { k: string; books: UserBook[]; empty: strin
     shown = [...shown.slice(0, MAX_ROWS - 1), last]
     hidden = [...hidden, ...rows.slice(MAX_ROWS).flat()]
   }
+  // Classe CSS : les étagères de statut gardent la leur (le livre penché de « aside ») ; les autres sont « custom ».
+  const cls = `shelf ${isStatusShelf(k) ? k : 'custom'}`
+  const drop = readOnly ? undefined : k
+  const perch = (r: number) => (readOnly ? undefined : `etagere:${k}:${r}`)
   return (
     <div ref={ref} className="shelf-stack">
-      {!books.length && <div className={`shelf ${k}`} data-drop={k} data-perch={`etagere:${k}:0`} data-perch-floor=""><p className="empty small">{empty}</p></div>}
+      {!books.length && <div className={cls} data-drop={drop} data-perch={perch(0)} data-perch-floor=""><p className="empty small">{empty}</p></div>}
       {shown.map((row, r) => (
-        <div key={r} className={`shelf ${k}`} data-drop={k} data-perch={`etagere:${k}:${r}`} data-perch-floor="">
-          {row.map((i) => <Spine key={books[i].id} b={books[i]} pct={pct(books[i])} />)}
+        <div key={r} className={cls} data-drop={drop} data-perch={perch(r)} data-perch-floor="">
+          {row.map((i) => <Spine key={books[i].id} b={books[i]} pct={pct(books[i])} perch={!readOnly} onClick={onSpine ? () => onSpine(books[i]) : undefined} />)}
           {r === shown.length - 1 && hidden.length > 0 && (
             <button type="button" className="more-pile" onClick={() => setOpen(true)} aria-label={`Afficher les ${hidden.length} autres livres`}>
-              {hidden.slice(0, 5).map((i) => { const [c] = spineColors(books[i].work.title); return <i key={i} style={{ background: c }} /> })}
+              {hidden.slice(0, 5).map((i) => { const [c] = spineOf(books[i]); return <i key={i} style={{ background: c }} /> })}
               <b>+{hidden.length}</b>
             </button>
           )}
@@ -90,9 +97,13 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
   const [view, setView] = useState<'tranches' | 'liste'>('tranches')
   const [q, setQ] = useState('')
   const [genre, setGenre] = useState('')
+  const [organize, setOrganize] = useState(false)
+  const layout = useMemo(() => layoutOf(st.profile.shelf_layout), [st.profile.shelf_layout])
   const rootRef = useRef<HTMLDivElement>(null)
   const stRef = useRef(st)
   stRef.current = st
+  const layoutRef = useRef(layout)
+  layoutRef.current = layout
   const openRef = useRef(onOpen)
   openRef.current = onOpen
 
@@ -198,17 +209,29 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
       blockClick = true
       setTimeout(() => { blockClick = false }, 80)
       const drop = d.target?.dataset.drop
-      if (drop) void relocate(d.id, drop)
+      const from = d.el.closest<HTMLElement>('.shelf[data-drop]')?.dataset.drop
+      if (drop && drop !== from) void relocate(d.id, drop, from)
     }
     const click = (e: MouseEvent) => {
       if (blockClick) { e.stopPropagation(); e.preventDefault(); blockClick = false; return }
       const sp = (e.target as HTMLElement).closest<HTMLElement>('.spine')
       if (sp?.dataset.id) openRef.current(sp.dataset.id)
     }
-    async function relocate(id: string, drop: string) {
+    async function relocate(id: string, drop: string, from?: string) {
       const cur = stRef.current
       const b = cur.books.find((x) => x.id === id)
       if (!b) return
+      if (drop.startsWith('c-')) {
+        // Étagère personnalisée : on pose l'étiquette (et on retire celle de l'étagère d'où vient le livre, si c'en est une).
+        const before = b.shelves ?? []
+        const next = [...new Set([...before.filter((x) => x !== from || !from?.startsWith('c-')), drop])]
+        const name = labelOf(layoutRef.current.find((x) => x.id === drop) ?? { id: drop })
+        try {
+          await cur.tagBook(b, next)
+          toast(`« ${b.work.title} » rangé dans « ${name} ».`, () => void cur.tagBook({ ...b, shelves: next }, before).catch((e) => toast(explain(e))))
+        } catch (e) { toast(explain(e)) }
+        return
+      }
       const target: Status = drop === 'aside' ? (b.status === 'pause' || b.status === 'abandon' ? b.status : 'pause') : (drop as Status)
       if (target === b.status) return
       try {
@@ -235,7 +258,13 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
     }
   }, [toast])
 
-  const groups = GROUPS.filter((g) => filter === 'tous' || g.statuses.includes(filter))
+  // Avec un filtre de statut : son étagère de statut, et les étagères personnalisées qui ont des livres de ce statut.
+  const shelvesShown = layout.filter((d) => {
+    if (filter === 'tous') return true
+    const s = STATUS_SHELVES.find((x) => x.id === d.id)
+    return s ? s.statuses.includes(filter) : booksOn(d, list).some((b) => b.status === filter)
+  })
+  const nameOf = (id: string) => layout.find((d) => d.id === id)
 
   return (
     <div ref={rootRef}>
@@ -265,6 +294,7 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
             {[['recent', 'Ajout récent'], ['titre', 'Titre'], ['auteur', 'Auteur'], ['genre', 'Genre'], ['avance', 'Avancement'], ['note', 'Note'], ['couleur', 'Couleur']].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
           <button className="chip" aria-pressed={view === 'liste'} onClick={() => setView(view === 'liste' ? 'tranches' : 'liste')}>Vue liste</button>
+          <button className="btn sm" onClick={() => setOrganize(true)}>Organiser les étagères</button>
         </div>
       </div>
 
@@ -279,7 +309,7 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
           {list.filter((b) => filter === 'tous' || b.status === filter).map((b) => (
             <button key={b.id} onClick={() => onOpen(b.id)}>
               <span><b className="bk">{b.work.title}</b><br /><span className="muted small">{b.work.author}</span></span>
-              <span className="hide-s muted small">{genresOf(b).map(short).join(', ')}{totalOf(b) ? `, ${totalOf(b)} p.` : ''}</span>
+              <span className="hide-s muted small">{[...(b.shelves ?? []).map(nameOf).filter((d): d is ShelfDef => !!d).map(labelOf), ...genresOf(b).map(short)].join(', ')}{totalOf(b) ? `, ${totalOf(b)} p.` : ''}</span>
               <span><Pill status={b.status} /></span>
               <span className="hide-s">{totalOf(b) && b.status !== 'lire' ? <Bar v={b.page} g={totalOf(b)} /> : null}</span>
               <span className="hide-s stars" aria-label={`${b.rating ?? 0} sur 5`}>{b.rating ? '★'.repeat(b.rating) : ''}</span>
@@ -289,24 +319,26 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
         </div>
       ) : (
         <>
-          <p className="muted small" style={{ marginTop: 12 }}>Glisse un livre d’une étagère à l’autre pour changer son statut.</p>
+          <p className="muted small" style={{ marginTop: 12 }}>Glisse un livre d’une étagère à l’autre pour changer son statut, ou sur une de tes étagères (Favoris, SF…) pour l’y ranger : il garde aussi son statut.</p>
           <div className="shelves">
-            {groups.map((g) => {
-              const bs = list.filter((b) => g.statuses.includes(b.status) && (filter === 'tous' || b.status === filter))
+            {shelvesShown.map((d) => {
+              const bs = booksOn(d, list).filter((b) => filter === 'tous' || b.status === filter)
+              const custom = !isStatusShelf(d.id)
               return (
-                <div key={g.key}>
+                <div key={d.id}>
                   <div className="shelf-label">
-                    <h3>{g.label} <span className="muted num" style={{ fontWeight: 400 }}>{bs.length}</span></h3>
-                    {g.key === 'aside' && <span className="muted small">Ils comptent aussi. Un livre abandonné, c’est de la place pour le suivant.</span>}
+                    <h3>{labelOf(d)} <span className="muted num" style={{ fontWeight: 400 }}>{bs.length}</span>{custom && <span className="shelf-tag">étagère perso</span>}</h3>
+                    {d.id === 'aside' && <span className="muted small">Ils comptent aussi. Un livre abandonné, c’est de la place pour le suivant.</span>}
                   </div>
-                  <Shelf k={g.key} books={bs}
-                    empty={q || genre ? 'Rien ne correspond à ta recherche.' : g.key === 'cours' ? 'Rien en cours. Glisse ici un livre de ta pile.' : 'Dépose un livre ici.'} />
+                  <Shelf k={d.id} books={bs}
+                    empty={q || genre ? 'Rien ne correspond à ta recherche.' : d.id === 'cours' ? 'Rien en cours. Glisse ici un livre de ta pile.' : custom ? 'Glisse ici un livre pour le ranger sur cette étagère.' : 'Dépose un livre ici.'} />
                 </div>
               )
             })}
           </div>
         </>
       )}
+      {organize && <ShelfManager onClose={() => setOrganize(false)} />}
     </div>
   )
 }

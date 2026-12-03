@@ -5,10 +5,13 @@ import ChatPanel from '../components/ChatPanel'
 import Room, { SEATS } from '../components/Room'
 import { useReaders } from '../lib/presence'
 import { equippedItem } from '../lib/cosmetics'
+import { booksOn, labelOf, visibleLayout } from '../lib/shelves'
+import { Shelf } from './Library'
+import Plans from '../components/Plans'
 import { Avatar, Bar, Err, Modal, DlgHead, Skeleton, useToast } from '../lib/ui'
 import { useStore } from '../lib/store'
-import { dayIdx, plural, STATUS_LABEL } from '../lib/logic'
-import type { Circle, FeedItem, Member, UserBook, WeekStat } from '../types'
+import { dayIdx, pct, plural, STATUS_LABEL, totalOf } from '../lib/logic'
+import type { Circle, FeedItem, Member, ShelfDef, UserBook, WeekStat } from '../types'
 
 /* ---------- aucun cercle : créer ou rejoindre ---------- */
 function Start() {
@@ -57,31 +60,48 @@ function Start() {
   )
 }
 
-/* ---------- bibliothèque d'un ami ---------- */
+/* ---------- bibliothèque d'un ami ----------
+   Ses étagères, dans son ordre, avec ses couleurs de tranches et le bois qu'il a choisi.
+   Seules les étagères qu'il montre apparaissent (la base ne renvoie d'ailleurs que leurs livres). */
 function FriendLibrary({ m, onClose }: { m: Member; onClose: () => void }) {
   const [books, setBooks] = useState<UserBook[] | null>(null)
+  const [look, setLook] = useState<{ equipped: Parameters<typeof equippedItem>[0]; shelf_layout: ShelfDef[] | null } | null>(null)
   const [error, setError] = useState('')
-  useEffect(() => { api.libraryOf(m.user_id).then(setBooks).catch((e) => setError(explain(e))) }, [m.user_id])
-  const groups: [string, UserBook[]][] = books ? [
-    ['En cours', books.filter((b) => b.status === 'cours')],
-    ['Terminés', books.filter((b) => b.status === 'fini')],
-    ['À lire', books.filter((b) => b.status === 'lire')],
-    ['Laissés de côté', books.filter((b) => b.status === 'pause' || b.status === 'abandon')],
-  ] : []
+  const [sel, setSel] = useState<UserBook | null>(null)
+  useEffect(() => {
+    Promise.all([api.libraryOf(m.user_id), api.shelfLookOf(m.user_id).catch(() => ({ equipped: undefined, shelf_layout: null }))])
+      .then(([b, l]) => { setBooks(b); setLook(l) })
+      .catch((e) => setError(explain(e)))
+  }, [m.user_id])
+  const shelves = books && look ? visibleLayout(look.shelf_layout).map((d) => ({ d, bs: booksOn(d, books) })).filter(({ bs }) => bs.length) : []
+  const shown = new Set(shelves.flatMap(({ bs }) => bs.map((b) => b.id)))
+  const wood = equippedItem(look?.equipped, 'shelf').vars ?? {}
   return (
     <Modal drawer onClose={onClose} title={`Bibliothèque de ${m.display_name}`}>
-      <DlgHead title={m.display_name} sub={books ? plural(books.length, 'livre') : ''} onClose={onClose} />
+      <DlgHead title={m.display_name} sub={books ? plural(shown.size, 'livre') : ''} onClose={onClose} />
       <Err>{error}</Err>
       {!books && !error && <Skeleton h={160} />}
-      {books && !books.length && <p className="muted">{m.display_name} n’a pas encore ajouté de livre, ou ne partage pas sa bibliothèque.</p>}
-      {groups.filter(([, l]) => l.length).map(([label, l]) => (
-        <div key={label}>
-          <h3>{label} <span className="muted num" style={{ fontWeight: 400 }}>{l.length}</span></h3>
-          <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>
-            {l.map((b) => <li key={b.id} className="small" style={{ padding: '5px 0', borderTop: '1px solid var(--line)' }}><b className="bk">{b.work.title}</b> <span className="muted">{b.work.author}{b.status === 'abandon' ? ` · ${STATUS_LABEL.abandon.toLowerCase()}` : ''}</span></li>)}
-          </ul>
+      {books && !shown.size && <p className="muted">{m.display_name} n’a pas encore ajouté de livre, ou ne partage pas sa bibliothèque.</p>}
+      {sel && (
+        <div className="panel stack friend-book" role="status" style={{ gap: 4 }}>
+          <div className="row" style={{ justifyContent: 'space-between' }}>
+            <b className="bk">{sel.work.title}</b>
+            <button className="x" onClick={() => setSel(null)} aria-label="Fermer la fiche">×</button>
+          </div>
+          <span className="muted small">{sel.work.author}</span>
+          <span className="small">{STATUS_LABEL[sel.status]}{sel.status === 'cours' && totalOf(sel) ? `, ${pct(sel)} %` : ''}{sel.rating ? ` · ${'★'.repeat(sel.rating)}` : ''}</span>
         </div>
-      ))}
+      )}
+      {shown.size > 0 && (
+        <div className="friend-shelves" style={wood as React.CSSProperties}>
+          {shelves.map(({ d, bs }) => (
+            <div key={d.id}>
+              <div className="shelf-label"><h3>{labelOf(d)} <span className="muted num" style={{ fontWeight: 400 }}>{bs.length}</span></h3></div>
+              <Shelf k={d.id} books={bs} empty="Rien sur cette étagère." readOnly onSpine={setSel} />
+            </div>
+          ))}
+        </div>
+      )}
     </Modal>
   )
 }
@@ -200,6 +220,7 @@ function CircleDetail({ circle, onStart }: { circle: Circle; onStart: (c: Circle
               </div>
             ))}
             <div className="row"><button className="btn primary" onClick={() => onStart(circle)}>Lire avec le cercle</button></div>
+            <Plans circle={circle} members={members} onStart={() => onStart(circle)} />
           </section>
 
           <section>

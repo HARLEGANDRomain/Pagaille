@@ -40,6 +40,10 @@ export interface UserBook {
   custom_cover_url?: string | null
   /** Genres choisis par la personne (3 au plus) ; vide = genre de l'œuvre. */
   genres?: string[]
+  /** Couleur de tranche choisie (#RRGGBB) ; absente : couleur tirée du titre. */
+  spine_color?: string | null
+  /** Étagères personnalisées où le livre est rangé (identifiants « c-… »). */
+  shelves?: string[]
   work: Work
   edition: Edition | null
 }
@@ -54,6 +58,22 @@ export interface Profile {
   share_library: boolean
   avatar_url?: string | null
   equipped?: Equipped
+  /** Ordre, noms et visibilité des étagères ; null = disposition par défaut. */
+  shelf_layout?: ShelfDef[] | null
+}
+
+/** Une étagère de la bibliothèque : de statut (cours, lire, fini, aside) ou personnalisée (« c-… »). */
+export interface ShelfDef { id: string; name?: string; shown?: boolean }
+
+/** Lecture commune planifiée dans un cercle. */
+export interface CirclePlan {
+  id: string
+  circle_id: string
+  created_by: string
+  starts_at: string
+  minutes: number
+  note: string | null
+  going: string[]
 }
 
 export interface Equipped { shelf?: string; obj?: string; scene?: string; acc?: string }

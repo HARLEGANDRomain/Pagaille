@@ -2,7 +2,7 @@
 import { supabase } from './supabase'
 import { applyPage, escapeLike, iso, norm, totalOf, weekId } from './logic'
 import type {
-  Circle, EditionHit, FeedItem, Member, Message, Profile, SessionRow, Status, UserBook, WeekStat, WorkHit,
+  CirclePlan, Circle, EditionHit, ShelfDef, FeedItem, Member, Message, Profile, SessionRow, Status, UserBook, WeekStat, WorkHit,
 } from '../types'
 
 function ok<T>(r: { data: T | null; error: { message: string; code?: string } | null }): T {
@@ -144,7 +144,7 @@ export async function saveSynopsis(workId: string, text: string): Promise<string
   return ok(await supabase.rpc('set_work_synopsis', { p_work: workId, p_text: text })) as string | null
 }
 
-export async function updateBook(id: string, patch: Partial<Pick<UserBook, 'status' | 'page' | 'rating' | 'total_pages' | 'custom_cover_url' | 'genres'>>) {
+export async function updateBook(id: string, patch: Partial<Pick<UserBook, 'status' | 'page' | 'rating' | 'total_pages' | 'custom_cover_url' | 'genres' | 'spine_color' | 'shelves'>>) {
   return ok(await supabase.from('user_books').update(patch).eq('id', id).select(BOOK_SELECT).single()) as UserBook
 }
 
@@ -352,4 +352,42 @@ export async function sendMessage(uid: string, circleId: string, body: string) {
 export async function libraryOf(uid: string): Promise<UserBook[]> {
   const r = await supabase.from('user_books').select(BOOK_SELECT).eq('user_id', uid).order('added_at', { ascending: false })
   return ok(r) as UserBook[]
+}
+
+/** Le décor d'un ami : bois de ses étagères et disposition (ordre, noms, étagères montrées). */
+export async function shelfLookOf(uid: string): Promise<{ equipped: Profile['equipped']; shelf_layout: ShelfDef[] | null }> {
+  const r = await supabase.from('profiles').select('equipped, shelf_layout').eq('id', uid).maybeSingle()
+  if (!r.error) return (r.data as { equipped: Profile['equipped']; shelf_layout: ShelfDef[] | null } | null) ?? { equipped: undefined, shelf_layout: null }
+  // Avant la migration du 03/12 (pas de colonne shelf_layout) : le bois seulement.
+  const e = ok(await supabase.from('profiles').select('equipped').eq('id', uid).maybeSingle()) as { equipped: Profile['equipped'] } | null
+  return { equipped: e?.equipped, shelf_layout: null }
+}
+
+/* ---------- lectures communes planifiées ---------- */
+export async function listPlans(circleId: string): Promise<CirclePlan[]> {
+  // On garde aussi celles qui viennent de commencer (jusqu'à 4 h avant) : on peut encore les rejoindre.
+  const from = new Date(Date.now() - 4 * 3600e3).toISOString()
+  const p = ok(await supabase.from('circle_plans').select('*').eq('circle_id', circleId).gte('starts_at', from).order('starts_at')) as Omit<CirclePlan, 'going'>[]
+  if (!p.length) return []
+  const g = ok(await supabase.from('circle_plan_rsvps').select('plan_id, user_id').in('plan_id', p.map((x) => x.id))) as { plan_id: string; user_id: string }[]
+  return p.map((x) => ({ ...x, going: g.filter((y) => y.plan_id === x.id).map((y) => y.user_id) }))
+}
+
+export async function createPlan(uid: string, circleId: string, input: { starts_at: string; minutes: number; note: string | null }): Promise<CirclePlan> {
+  const row = ok(await supabase.from('circle_plans').insert({ circle_id: circleId, created_by: uid, ...input }).select().single()) as Omit<CirclePlan, 'going'>
+  await setGoing(uid, row.id, true).catch(() => {})
+  return { ...row, going: [uid] }
+}
+
+export async function deletePlan(id: string) {
+  ok(await supabase.from('circle_plans').delete().eq('id', id).select())
+}
+
+export async function setGoing(uid: string, planId: string, on: boolean) {
+  if (on) {
+    const r = await supabase.from('circle_plan_rsvps').insert({ plan_id: planId, user_id: uid })
+    if (r.error && r.error.code !== '23505') throw r.error
+  } else {
+    ok(await supabase.from('circle_plan_rsvps').delete().eq('plan_id', planId).eq('user_id', uid).select())
+  }
 }

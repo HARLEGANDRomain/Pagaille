@@ -4,7 +4,9 @@ import { explain } from '../lib/supabase'
 import { pct, STATUS_LABEL, totalOf } from '../lib/logic'
 import { FORMAT_LABEL } from '../lib/openlibrary'
 import { editionsFor, synopsisFor } from '../lib/booksearch'
-import { Bar, Cover, coverOf, DlgHead, Err, Modal, Pill, Synopsis, useToast } from '../lib/ui'
+import { Bar, Cover, coverOf, DlgHead, Err, Modal, Pill, Spine, Synopsis, useToast } from '../lib/ui'
+import { inkFor, isHex, isStatusShelf, labelOf, layoutOf, spineOf } from '../lib/shelves'
+import { SPINES } from '../lib/logic'
 import { cropToBlob, removeOwnImage, uploadImage } from '../lib/images'
 import { genresOf } from '../lib/genres'
 import GenrePicker from './GenrePicker'
@@ -12,6 +14,50 @@ import { useStore } from '../lib/store'
 import type { EditionHit, Status, UserBook } from '../types'
 
 const ORDER: Status[] = ['cours', 'lire', 'fini', 'pause', 'abandon']
+const PRESETS = [...SPINES.map(([c]) => c), '#F2EDE4', '#9BB7A4', '#E89AA8', '#3E6B9E', '#101010']
+
+/** Sélecteur natif : l'aperçu suit pendant qu'on choisit (input), l'enregistrement se fait une fois le choix fermé (change).
+    En React, onChange suit chaque mouvement : on écoute donc le vrai « change » du navigateur. */
+function ColorInput({ value, onLive, onCommit }: { value: string; onLive: (v: string) => void; onCommit: (v: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  const cb = useRef(onCommit)
+  cb.current = onCommit
+  useEffect(() => {
+    const el = ref.current!
+    const f = () => cb.current(el.value)
+    el.addEventListener('change', f)
+    return () => el.removeEventListener('change', f)
+  }, [])
+  return <input ref={ref} type="color" value={value} onChange={(e) => onLive(e.target.value)} aria-label="Couleur libre de la tranche" />
+}
+
+/** Couleur de la tranche : pastilles + couleur libre. Le texte passe en noir ou en blanc selon le fond, pour rester lisible. */
+function SpineColor({ b, onPick }: { b: UserBook; onPick: (c: string | null) => void }) {
+  const [c] = spineOf(b)
+  const [live, setLive] = useState<string | null>(null) // pendant qu'on fait glisser dans le sélecteur
+  const shown = live ?? c
+  return (
+    <div className="stack" style={{ gap: 6 }}>
+      <p className="small" style={{ fontWeight: 500 }}>Couleur de la tranche</p>
+      <div className="spine-color">
+        <div className="spine-preview" aria-hidden="true"><Spine b={{ ...b, spine_color: shown }} pct={pct(b)} perch={false} /></div>
+        <div className="stack" style={{ gap: 8 }}>
+          <div className="row" style={{ gap: 6 }} role="group" aria-label="Couleurs proposées">
+            {PRESETS.map((p) => (
+              <button key={p} type="button" className="swatch" style={{ background: p, color: inkFor(p) }} aria-label={`Tranche ${p}`} aria-pressed={isHex(b.spine_color) && b.spine_color!.toLowerCase() === p.toLowerCase()} onClick={() => onPick(p)}>Aa</button>
+            ))}
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <label className="row small" style={{ gap: 6 }}>Couleur libre
+              <ColorInput value={shown.toLowerCase()} onLive={setLive} onCommit={(v) => { setLive(null); onPick(v) }} />
+            </label>
+            {b.spine_color && <button type="button" className="btn ghost sm" onClick={() => onPick(null)}>Couleur d’origine</button>}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export default function BookDialog({ id, onClose, onRead }: { id: string; onClose: () => void; onRead: (b: UserBook) => void }) {
   const st = useStore()
@@ -19,7 +65,6 @@ export default function BookDialog({ id, onClose, onRead }: { id: string; onClos
   const b = st.books.find((x) => x.id === id)
   const [note, setNote] = useState('')
   const [noteLoaded, setNoteLoaded] = useState(false)
-  const [page, setPage] = useState(b?.page ?? 0)
   const [error, setError] = useState('')
   const [eds, setEds] = useState<EditionHit[] | null>(null)
   const [showEds, setShowEds] = useState(false)
@@ -32,7 +77,6 @@ export default function BookDialog({ id, onClose, onRead }: { id: string; onClos
   const fileRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => { void getNote(id).then((n) => { setNote(n); setNoteLoaded(true) }).catch(() => setNoteLoaded(true)) }, [id])
-  useEffect(() => { if (b) setPage(b.page) }, [b?.page]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Livre sans résumé en base : on le cherche une fois, puis on le range pour tout le monde.
   const needSyn = !!b && !b.work.synopsis
@@ -66,11 +110,14 @@ export default function BookDialog({ id, onClose, onRead }: { id: string; onClos
     if (r.passed) toast(`Ta pile dépasse ${r.passed[1]}.`)
   })
 
-  const commitPage = () => run(async () => {
-    if (page === b.page) return
-    const nb = await updateBook(b.id, { page })
-    st.setBook(nb)
-    if (nb.status === 'fini' && b.status !== 'fini') void st.reload()
+  const setSpine = (c: string | null) => run(async () => {
+    st.setBook({ ...b, spine_color: c }) // l'aperçu suit tout de suite
+    try { st.setBook(await updateBook(b.id, { spine_color: c })) } catch (e) { st.setBook(b); throw e }
+  })
+
+  const toggleShelf = (id: string) => run(async () => {
+    const cur = b.shelves ?? []
+    await st.tagBook(b, cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id])
   })
 
   const rate = (n: number) => run(async () => st.setBook(await updateBook(b.id, { rating: b.rating === n ? null : n })))
@@ -136,8 +183,8 @@ export default function BookDialog({ id, onClose, onRead }: { id: string; onClos
           <div className="row" style={{ gap: 6 }}><Pill status={b.status} />{genresOf(b).map((g) => <span key={g} className="pill">{g}</span>)}</div>
           {total > 0 && (
             <>
-              <Bar v={page} g={total} />
-              <p className="small num">Page {page} sur {total}, {pct({ ...b, page })} %</p>
+              <Bar v={b.page} g={total} />
+              <p className="small num">Page {b.page} sur {total}, {pct(b)} %</p>
             </>
           )}
           {b.edition && <p className="muted small">{[b.edition.format !== 'autre' ? FORMAT_LABEL[b.edition.format] : null, b.edition.publisher, b.edition.published_year].filter(Boolean).join(', ')}</p>}
@@ -181,11 +228,17 @@ export default function BookDialog({ id, onClose, onRead }: { id: string; onClos
         <div className="row"><button className="btn primary" onClick={() => onRead(b)}>Lire maintenant</button></div>
       )}
 
-      {total > 0 && (
-        <label className="field">Page atteinte
-          <input type="range" min={0} max={total} value={page} onChange={(e) => setPage(Number(e.target.value))} onPointerUp={commitPage} onKeyUp={commitPage} onBlur={commitPage} />
-        </label>
-      )}
+      <div className="stack" style={{ gap: 6 }}>
+        <p className="small" style={{ fontWeight: 500 }}>Étagères</p>
+        <div className="row" style={{ gap: 6 }} role="group" aria-label="Ranger sur mes étagères">
+          {layoutOf(st.profile.shelf_layout).filter((d) => !isStatusShelf(d.id)).map((d) => (
+            <button key={d.id} className="chip sm" aria-pressed={!!b.shelves?.includes(d.id)} onClick={() => void toggleShelf(d.id)}>{labelOf(d)}</button>
+          ))}
+          <span className="muted small">Gère tes étagères depuis la bibliothèque (« Organiser les étagères »).</span>
+        </div>
+      </div>
+
+      <SpineColor b={b} onPick={(c) => void setSpine(c)} />
 
       <div>
         <p className="small" style={{ fontWeight: 500, marginBottom: 4 }}>Ta note</p>

@@ -12,7 +12,9 @@ const ME = 'u-me'
 const db: Record<string, Row[]> = {
   profiles: [
     { id: ME, display_name: 'Romain', avatar_color: '#1D3F6E', avatar_url: null, tastes: ['Science-fiction', 'Art et design'], daily_minutes: 10, days_goal: 4, share_library: true, equipped: { shelf: 'shelf-chene', obj: 'obj-rien', scene: 'scene-pluie', acc: 'acc-jaune' } },
-    { id: 'u-ines', display_name: 'Inès', avatar_color: '#7A2333', tastes: [], daily_minutes: 10, days_goal: 4, share_library: true },
+    { id: 'u-ines', display_name: 'Inès', avatar_color: '#7A2333', tastes: [], daily_minutes: 10, days_goal: 4, share_library: true, equipped: { shelf: 'shelf-noir' },
+      // Inès cache ses « Terminés » et montre son étagère « Saga » en premier.
+      shelf_layout: [{ id: 'c-saga', name: 'Saga Game of Thrones', shown: true }, { id: 'cours', shown: true }, { id: 'lire', shown: true }, { id: 'fini', shown: false }, { id: 'aside', shown: true }] },
     { id: 'u-malo', display_name: 'Malo', avatar_color: '#1F4D45', tastes: [], daily_minutes: 10, days_goal: 4, share_library: true },
   ],
   works: [
@@ -29,7 +31,7 @@ const db: Record<string, Row[]> = {
     { id: 'e2', work_id: 'w2', pages: 235, format: 'poche', publisher: 'Folio', cover_url: null, isbn13: null },
     { id: 'e3', work_id: 'w3', pages: 200, format: 'broche', publisher: 'New Riders', cover_url: null, isbn13: null },
   ],
-  user_books: [], private_notes: [], reading_sessions: [], signet_ledger: [], cheers: [], trinket_variants: [],
+  user_books: [], private_notes: [], reading_sessions: [], signet_ledger: [], cheers: [], trinket_variants: [], circle_plans: [], circle_plan_rsvps: [],
   circles: [{ id: 'c1', name: 'Les Lents Lecteurs', invite_code: 'K7M2QX9A', weekly_goal_pages: 250, created_by: 'u-ines' }],
   circle_members: [
     { circle_id: 'c1', user_id: ME, role: 'member', seat: null }, { circle_id: 'c1', user_id: 'u-ines', role: 'owner', seat: 3 }, { circle_id: 'c1', user_id: 'u-malo', role: 'member', seat: null },
@@ -58,7 +60,19 @@ for (let i = 0; i < 26; i++) {
 }
 // Un livre d'un ami qui partage sa bibliothèque : la vraie base le renvoie aussi, il ne doit jamais apparaître chez ME.
 db.works.push({ id: 'w-ami', title: 'Livre de l’ami', author: 'Autre Auteur', genre: 'Roman', ol_work_id: null })
-db.user_books.push({ id: 'ub-ami', user_id: 'u-ines', work_id: 'w-ami', edition_id: null, status: 'cours', total_pages: 300, page: 50, rating: null, added_at: ago(1), started_at: null, closed_at: null })
+db.user_books.push({ id: 'ub-ami', user_id: 'u-ines', work_id: 'w-ami', edition_id: null, status: 'cours', total_pages: 300, page: 50, rating: null, added_at: ago(1), started_at: null, closed_at: null, spine_color: '#FFDD3C', shelves: [] })
+for (const [i, t, st, col] of [[1, 'Le Trône de fer', 'fini', '#8B1E1E'], [2, 'Le Donjon rouge', 'fini', '#4A2C5E'], [3, 'La Bataille des rois', 'cours', '#C9C9C9'], [4, 'Un livre caché', 'fini', null]] as const) {
+  db.works.push({ id: 'w-got' + i, title: t, author: 'George R. R. Martin', genre: 'Fantasy', ol_work_id: null })
+  db.user_books.push({ id: 'ub-got' + i, user_id: 'u-ines', work_id: 'w-got' + i, edition_id: null, status: st, total_pages: 600, page: st === 'fini' ? 600 : 120, rating: st === 'fini' ? 4 : null, added_at: ago(2 + i), started_at: null, closed_at: null, spine_color: col, shelves: i < 4 ? ['c-saga'] : [] })
+}
+// Comme la vraie base (règle user_books_select + shelf_visible) : un livre d'ami seulement s'il est sur une étagère montrée.
+const shelfVisible = (r: Row) => {
+  const lay = db.profiles.find((p) => p.id === r.user_id)?.shelf_layout as Row[] | null | undefined
+  if (!lay) return true
+  const key = r.status === 'pause' || r.status === 'abandon' ? 'aside' : r.status
+  if (!lay.some((e) => e.id === key)) return true
+  return lay.some((e) => e.shown !== false && (e.id === key || (r.shelves ?? []).includes(e.id)))
+}
 Object.defineProperty(db, 'owned_items', { get: () => db.signet_ledger.filter((r) => String(r.key).startsWith('buy:')).map((r) => ({ user_id: ME, item_id: String(r.key).slice(4) })) })
 Object.defineProperty(db, 'signet_balance', { get: () => [{ user_id: ME, signets: db.signet_ledger.reduce((a, r) => a + r.delta, 0) }] })
 let seq = 100
@@ -108,6 +122,7 @@ class Q {
         }
       }
     } else if (this.op === 'delete') { out = mine(); for (const r of out) rows.splice(rows.indexOf(r), 1) } else out = mine()
+    if (this.op === 'select' && this.t === 'user_books') out = out.filter((r) => r.user_id === ME || shelfVisible(r))
     if (this.ord) { const [c, asc] = this.ord; out = [...out].sort((a, b) => (a[c] > b[c] ? 1 : a[c] < b[c] ? -1 : 0) * (asc ? 1 : -1)) }
     if (this.lim) out = out.slice(0, this.lim)
     const data = out.map((r) => withJoins(this.t, r))

@@ -1,6 +1,7 @@
 /* Petits composants partagés : notifications, fenêtres, couvertures, barres. */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { clamp, coverPattern, hash, spineColors, STATUS_LABEL } from './logic'
+import { spineOf } from './shelves'
 import type { Status, UserBook } from '../types'
 
 /* ---------- notifications ---------- */
@@ -124,9 +125,9 @@ export function Cover({ title, author, url, onClick }: { title: string; author: 
 /** Épaisseur d'une tranche en pixels : elle suit le nombre de pages. */
 export const spineWidth = (b: Pick<UserBook, 'total_pages' | 'edition'>) => Math.round(clamp(22 + (b.total_pages ?? b.edition?.pages ?? 260) / 24, 24, 60))
 
-export function Spine({ b, pct }: { b: UserBook; pct: number }) {
+export function Spine({ b, pct, perch = true, onClick }: { b: UserBook; pct: number; perch?: boolean; onClick?: () => void }) {
   const h = hash(b.work.title)
-  const [c, f] = spineColors(b.work.title)
+  const [c, f] = spineOf(b)
   const w = spineWidth(b)
   const ht = 150 + ((h >>> 4) % 58)
   return (
@@ -134,7 +135,8 @@ export function Spine({ b, pct }: { b: UserBook; pct: number }) {
       className={`spine${w < 30 ? ' thin' : ''}`}
       style={{ ['--c' as string]: c, ['--f' as string]: f, ['--w' as string]: w + 'px', ['--h' as string]: ht + 'px', ['--band' as string]: 1 + ((h >>> 9) % 4) + 'px' }}
       data-id={b.id}
-      data-perch={`tranche:${b.id}`}
+      data-perch={perch ? `tranche:${b.id}` : undefined}
+      onClick={onClick}
       title={b.work.title}
       aria-label={`${b.work.title}, ${b.work.author}, ${STATUS_LABEL[b.status]}${b.status === 'cours' ? ', ' + pct + ' %' : ''}`}
     >

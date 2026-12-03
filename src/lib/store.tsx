@@ -39,6 +39,8 @@ interface Store {
   /** Change le statut d'un livre ; renvoie l'état d'avant pour pouvoir annuler. */
   move: (b: UserBook, st: Status) => Promise<{ undo: () => Promise<void>; passed: [number, string] | null }>
   pay: (key: string, delta: number) => Promise<boolean>
+  /** Range un livre sur des étagères personnalisées (remplace la liste). */
+  tagBook: (b: UserBook, shelves: string[]) => Promise<void>
   /** Enregistre une lecture ; sans réseau, elle est gardée sur l'appareil et envoyée plus tard. */
   /** `startedAt` : heure de départ du chrono ; elle fixe le jour de la lecture (série, rituel du jour). */
   recordSession: (book: UserBook, input: { minutes: number; page: number | null; circleId?: string | null; startedAt?: number }) => Promise<Recorded>
@@ -140,6 +142,12 @@ export function StoreProvider({ session, children }: { session: Session; childre
       undo: async () => setBook(await api.updateBook(b.id, before)),
     }
   }, [books, pay, setBook])
+
+  const tagBook = useCallback(async (b: UserBook, shelves: string[]) => {
+    setBook({ ...b, shelves }) // tout de suite à l'écran ; annulé si la base refuse
+    try { setBook(await api.updateBook(b.id, { shelves })) }
+    catch (e) { setBook(b); throw e }
+  }, [setBook])
 
   const patchProfile = useCallback(async (p: Partial<Omit<Profile, 'id'>>) => {
     await api.updateProfile(uid, p)
@@ -256,10 +264,10 @@ export function StoreProvider({ session, children }: { session: Session; childre
       todayMin: sessions.filter((s) => s.day === today).reduce((a, s) => a + s.minutes, 0),
       pile: pileCm(books),
       badges: computeBadges(books, sessions, streak.row),
-      current, loading, error, reload, setBook, patchProfile, move, pay, signOut,
+      current, loading, error, reload, setBook, patchProfile, move, pay, tagBook, signOut,
       recordSession, pendingCount, owned, buy, equip, variants, setVariant, bestStreak,
     }
-  }, [uid, session, profile, books, sessions, noteDays, signets, claimed, circles, loading, error, reload, setBook, patchProfile, move, pay, signOut, recordSession, pendingCount, owned, buy, equip, variants, setVariant, bestStreak])
+  }, [uid, session, profile, books, sessions, noteDays, signets, claimed, circles, loading, error, reload, setBook, patchProfile, move, pay, tagBook, signOut, recordSession, pendingCount, owned, buy, equip, variants, setVariant, bestStreak])
 
   if (!value) {
     return (

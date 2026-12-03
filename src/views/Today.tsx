@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
-import { missionKey, streakKey, weekStatsOf } from '../lib/api'
+import { listPlans, missionKey, streakKey, weekStatsOf } from '../lib/api'
+import { fmtPlan, planPhase } from '../components/Plans'
 import { explain } from '../lib/supabase'
 import {
-  DAYS_MISSION, FINAL_MISSION, finalProgress, MIN_DAILY_REWARD, fmtCm, fmtMinutes, hash, iso, nextMark, pct, plural, reached, spineColors, totalOf,
+  DAYS_MISSION, FINAL_MISSION, finalProgress, MIN_DAILY_REWARD, fmtCm, fmtMinutes, hash, iso, nextMark, pct, plural, reached, totalOf,
   weekDates, weekMissions, CM, applyPage,
 } from '../lib/logic'
+import { spineOf } from '../lib/shelves'
 import { Bar, Cover, coverOf, DlgHead, Err, Modal, useToast } from '../lib/ui'
 import { useStore } from '../lib/store'
-import type { UserBook, WeekStat } from '../types'
+import type { CirclePlan, UserBook, WeekStat } from '../types'
 
 function Pile({ max }: { max: number }) {
   const { books, pile: cm } = useStore()
@@ -22,7 +24,7 @@ function Pile({ max }: { max: number }) {
       <div className="stackv" role="img" aria-label={`Pile de ${fmtCm(cm)}`} data-perch="pile" data-perch-floor="">
         {nx && <div className="markline"><span>{nx[1]}, {nx[0]} cm</span></div>}
         {bs.map((b) => {
-          const [c, f] = spineColors(b.work.title)
+          const [c, f] = spineOf(b)
           const t = Math.max(3, b.page * CM * k)
           const h = hash(b.work.title)
           return (
@@ -164,6 +166,15 @@ export default function Today({ onAdd, onOpen, onStart }: { onAdd: () => void; o
     return () => { live = false }
   }, [circle?.id, st.sessions.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Prochaine lecture commune du cercle (rien si la base n'a pas encore les rendez-vous).
+  const [plan, setPlan] = useState<CirclePlan | null>(null)
+  useEffect(() => {
+    if (!circle) return
+    let live = true
+    listPlans(circle.id).then((l) => { if (live) setPlan(l.find((p) => planPhase(p) !== 'fini') ?? null) }).catch(() => {})
+    return () => { live = false }
+  }, [circle?.id])
+
   const circleTotal = circleStats?.reduce((a, s) => a + s.pages, 0) ?? 0
 
   async function claim(id: string, reward: number) {
@@ -187,7 +198,10 @@ export default function Today({ onAdd, onOpen, onStart }: { onAdd: () => void; o
           </p>
           {st.pendingCount > 0 && <p className="small" role="status" style={{ marginTop: 6 }}>{plural(st.pendingCount, 'lecture')} en attente : envoi automatique au retour du réseau.</p>}
         </div>
-        <a className="wallet-chip" href="#boutique" aria-label={`${st.signets} signets, ouvrir la boutique`}><span className="signet" aria-hidden="true" /> <b className="num">{st.signets}</b> <span className="small">Boutique</span></a>
+        <div className="row head-actions">
+          <button className="btn" onClick={onAdd}>Ajouter un livre</button>
+          <a className="wallet-chip" href="#boutique" aria-label={`${st.signets} signets, ouvrir la boutique`}><span className="signet" aria-hidden="true" /> <b className="num">{st.signets}</b> <span className="small">Boutique</span></a>
+        </div>
       </div>
       <div className="cols">
         <div>
@@ -264,7 +278,12 @@ export default function Today({ onAdd, onOpen, onStart }: { onAdd: () => void; o
               <div className="row" style={{ justifyContent: 'space-between' }}><h2>{circle.name}</h2><a className="small" href="#cercle" style={{ color: 'inherit' }}>Ouvrir le cercle</a></div>
               <p className="small"><b className="num">{circleTotal} pages sur {circle.weekly_goal_pages}</b> lues à {circleStats?.length ?? '…'} cette semaine.</p>
               <Bar v={circleTotal} g={circle.weekly_goal_pages} mark />
-              {current && <div><button className="btn sm" onClick={() => onStart(current, true)}>Lire avec le cercle</button></div>}
+              {plan && (
+                <p className={`small plan-line${planPhase(plan) === 'maintenant' ? ' now' : ''}`}>
+                  {planPhase(plan) === 'maintenant' ? <b>Lecture commune maintenant</b> : <>Prochaine lecture commune : <b>{fmtPlan(plan)}</b></>}
+                </p>
+              )}
+              {current && <div className="row" style={{ gap: 6 }}><button className={`btn sm${plan && planPhase(plan) === 'maintenant' ? ' primary' : ''}`} onClick={() => onStart(current, true)}>Lire avec le cercle</button><a className="btn ghost sm" href="#cercle" style={{ textDecoration: 'none' }}>Planifier</a></div>}
             </div>
           ) : (
             <div className="panel stack" data-perch="zone:cercle">
