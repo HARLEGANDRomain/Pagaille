@@ -42,8 +42,11 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: 'index.html',
-        // Les appels à Supabase et Open Library ne sont jamais mis en cache : données toujours fraîches.
-        runtimeCaching: [],
+        // Les appels à Supabase ne sont jamais mis en cache : données toujours fraîches.
+        // Seules les polices (servies par l'appli) sont gardées sur l'appareil, pour l'usage hors ligne.
+        runtimeCaching: [
+          { urlPattern: ({ request }) => request.destination === 'font', handler: 'CacheFirst', options: { cacheName: 'polices', expiration: { maxEntries: 30 } } },
+        ],
       },
     }),
   ],

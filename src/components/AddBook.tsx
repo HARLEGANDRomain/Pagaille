@@ -4,6 +4,7 @@ import { explain } from '../lib/supabase'
 import { norm, STATUS_LABEL } from '../lib/logic'
 import { DEFAULT_GENRE, upgradeGenre } from '../lib/genres'
 import { FORMAT_LABEL } from '../lib/openlibrary'
+import { ext } from '../lib/extimg'
 import { editionsFor, searchBooks } from '../lib/booksearch'
 import { DlgHead, Err, Modal, Synopsis, useToast } from '../lib/ui'
 import { useStore } from '../lib/store'
@@ -25,7 +26,7 @@ function editionLine(h: WorkHit): string {
 function Mini({ url, lg = false }: { url?: string | null; lg?: boolean }) {
   const [bad, setBad] = useState(false)
   useEffect(() => setBad(false), [url])
-  return <span className={`mini${lg ? ' lg' : ''}`}>{url && !bad && <img src={url} alt="" loading="lazy" onError={() => setBad(true)} onLoad={(e) => { if (e.currentTarget.naturalWidth < 20) setBad(true) }} />}</span>
+  return <span className={`mini${lg ? ' lg' : ''}`}>{url && !bad && <img src={ext(url)!} alt="" loading="lazy" onError={() => setBad(true)} onLoad={(e) => { if (e.currentTarget.naturalWidth < 20) setBad(true) }} />}</span>
 }
 
 const STATUSES: Status[] = ['lire', 'cours', 'fini', 'pause', 'abandon']

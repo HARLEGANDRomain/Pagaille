@@ -252,7 +252,9 @@ export const supabase = {
   removeChannel: async () => {},
   functions: {
     // Recherche hors ligne : deux notices au format de la fonction serveur.
-    invoke: async (_name: string, { body }: { body: Row }) => body.synopsis
+    invoke: async (_name: string, { body }: { body: Row }) => body.ol
+      ? { data: body.ol === 'search' ? { docs: [] } : { entries: [] }, error: null }
+      : body.synopsis
       ? { data: { synopsis: /fahrenheit|dune|corne/i.test(String(body.title)) ? '<p>Dans un futur où les pompiers brûlent les livres, Montag commence à douter de sa mission.</p><p>Un roman sur la mémoire, la censure et le goût de lire.</p>' : null }, error: null }
       : {
       data: {

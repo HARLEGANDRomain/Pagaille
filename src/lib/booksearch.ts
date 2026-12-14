@@ -272,7 +272,7 @@ export function mergeHits(main: WorkHit[], ol: WorkHit[], query: string): WorkHi
 
 interface ServerResult { google: GBVolume[]; bnf: GBVolume[]; errors?: string[]; keyed?: boolean; synopsis?: string | null }
 
-/** Appelle la fonction serveur ; `null` si elle est injoignable (l'appli bascule alors sur Google en direct). */
+/** Appelle la fonction serveur ; `null` si elle est injoignable. */
 async function viaServer(body: Record<string, string>): Promise<ServerResult | null> {
   try {
     const { supabase } = await import('./supabase') // import différé : les tests purs n'ont pas besoin de Supabase
@@ -284,30 +284,12 @@ async function viaServer(body: Record<string, string>): Promise<ServerResult | n
   }
 }
 
-async function gbFetch(params: string, ms = 8000): Promise<GBVolume[]> {
-  const ctl = new AbortController()
-  const t = setTimeout(() => ctl.abort(), ms)
-  try {
-    const fields = 'items(id,volumeInfo(title,subtitle,authors,publisher,publishedDate,pageCount,industryIdentifiers,imageLinks/thumbnail,language,categories))'
-    const r = await fetch(`https://www.googleapis.com/books/v1/volumes?${params}&printType=books&maxResults=40&fields=${encodeURIComponent(fields)}`, { signal: ctl.signal })
-    if (!r.ok) throw new Error(`Google Books a répondu ${r.status}`)
-    const j = (await r.json()) as { items?: GBVolume[] }
-    return j.items ?? []
-  } finally {
-    clearTimeout(t)
-  }
-}
-
 async function volumesFor(query: string): Promise<GBVolume[] | null> {
   const isbn = isIsbnQuery(query)
   const s = await viaServer(isbn ? { isbn } : { q: query })
-  if (s && (s.google.length || s.bnf.length || !s.errors?.length)) return [...s.google, ...s.bnf]
-  // Serveur injoignable ou toutes ses sources en panne : dernier recours, Google en direct.
-  const enc = encodeURIComponent
-  const direct = await Promise.allSettled(isbn ? [gbFetch(`q=isbn:${isbn}`)] : [gbFetch(`q=${enc(query)}`), gbFetch(`q=${enc(query)}&langRestrict=fr`)])
-  const ok = direct.filter((d): d is PromiseFulfilledResult<GBVolume[]> => d.status === 'fulfilled')
-  if (!ok.length) return s ? [...s.google, ...s.bnf] : null
-  return ok.flatMap((d) => d.value)
+  // Plus de repli sur Google en direct depuis le navigateur (l'IP du lecteur partirait chez Google) :
+  // si le serveur ne répond pas, la recherche s'appuie sur ce qu'il reste (Open Library, relayé lui aussi).
+  return s ? [...s.google, ...s.bnf] : null
 }
 
 const memo = new Map<string, WorkHit[]>()
@@ -354,8 +336,8 @@ export async function editionsFor(w: { title: string; author: string; olWorkId: 
   const sameWork = (x: GBVolume) => !!x.volumeInfo?.title && (workKey(cleanTitle(x.volumeInfo.title), x.volumeInfo.authors?.[0] ?? '') === k || workKey(cleanTitle(x.volumeInfo.title), '') === workKey(w.title, ''))
   const [o, s] = await Promise.allSettled([
     w.olWorkId ? listEditions(w.olWorkId) : Promise.resolve([] as EditionHit[]),
-    viaServer({ title: w.title, author: w.author }).then(async (r) => {
-      const vols = r ? [...r.google, ...r.bnf] : await gbFetch(`q=${encodeURIComponent(`intitle:${w.title} inauthor:${w.author}`.trim())}`)
+    viaServer({ title: w.title, author: w.author }).then((r) => {
+      const vols = r ? [...r.google, ...r.bnf] : []
       return vols.filter(sameWork).map(editionOf).filter((e): e is EditionHit => !!e)
     }),
   ])

@@ -3,8 +3,8 @@
 :root{
   --paper:#E8EBF2; --surface:#F7F8FB; --ink:#161D3A; --ink-2:#565F82; --line:#CBD1E0;
   --mark:#FFDD3C; --mark-ink:#161D3A; --good:#1C7A58; --plank:#B98A55; --plank-edge:#8E6638;
-  --display:"Bricolage Grotesque",system-ui,sans-serif;
-  --book:"Literata",Georgia,serif;
+  --display:"Bricolage Grotesque Variable","Bricolage Grotesque",system-ui,sans-serif;
+  --book:"Literata Variable","Literata",Georgia,serif;
   --r:10px;
   color-scheme:light;
 }

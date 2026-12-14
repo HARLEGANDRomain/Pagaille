@@ -1,20 +1,15 @@
-/* Recherche de livres dans Open Library. Une œuvre (works) a plusieurs éditions : on cherche des œuvres,
+/* Recherche de livres dans Open Library (via la fonction serveur). Une œuvre (works) a plusieurs éditions : on cherche des œuvres,
    puis on propose les éditions à la demande. Aucune clé n'est nécessaire. */
 import type { Edition, EditionHit, WorkHit } from '../types'
 import { guessGenres } from './genres'
 
-const BASE = 'https://openlibrary.org'
-
-async function getJson<T>(url: string, ms = 8000): Promise<T> {
-  const ctl = new AbortController()
-  const t = setTimeout(() => ctl.abort(), ms)
-  try {
-    const r = await fetch(url, { signal: ctl.signal })
-    if (!r.ok) throw new Error(`Open Library a répondu ${r.status}`)
-    return (await r.json()) as T
-  } finally {
-    clearTimeout(t)
-  }
+/** Open Library passe par la fonction serveur « books » : le navigateur ne contacte jamais openlibrary.org
+    (l'adresse IP du lecteur reste chez nous). La réponse est le JSON d'Open Library, tel quel. */
+async function viaServer<T>(body: Record<string, string>): Promise<T> {
+  const { supabase } = await import('./supabase') // import différé : les tests purs n'ont pas besoin de Supabase
+  const { data, error } = await supabase.functions.invoke<T>('books', { body })
+  if (error || !data) throw new Error('Open Library est injoignable pour le moment.')
+  return data
 }
 
 interface SearchDoc {
@@ -45,10 +40,8 @@ export async function searchWorks(q: string): Promise<WorkHit[]> {
   if (query.length < 2) return []
   // « editions » + lang=fr : Open Library renvoie l'édition française de l'œuvre quand elle existe
   // (titre « Ça » plutôt que « It », et sa couverture française).
-  const fields = 'key,title,author_name,first_publish_year,cover_i,number_of_pages_median,edition_count,subject,editions,editions.key,editions.title,editions.language,editions.cover_i,editions.isbn,editions.publisher'
-  const data = await getJson<{ docs: (SearchDoc & { editions?: { docs?: SearchEdition[] } })[] }>(
-    `${BASE}/search.json?q=${encodeURIComponent(query)}&fields=${fields}&limit=12&lang=fr`,
-  )
+  // (champs demandés : voir OL_FIELDS dans supabase/functions/books)
+  const data = await viaServer<{ docs?: (SearchDoc & { editions?: { docs?: SearchEdition[] } })[] }>({ ol: 'search', q: query })
   return (data.docs ?? [])
     .filter((d) => d.title)
     .map((d) => {
@@ -98,7 +91,8 @@ function formatOf(s?: string): Edition['format'] {
 }
 
 export async function listEditions(olWorkId: string): Promise<EditionHit[]> {
-  const data = await getJson<{ entries: EditionDoc[] }>(`${BASE}/works/${olWorkId}/editions.json?limit=30`)
+  if (!/^OL\d+W$/.test(olWorkId)) return []
+  const data = await viaServer<{ entries?: EditionDoc[] }>({ ol: 'editions', work: olWorkId })
   const hits = (data.entries ?? [])
     .map<EditionHit>((e) => ({
       olEditionId: e.key.replace('/books/', ''),

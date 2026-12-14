@@ -30,6 +30,14 @@ La recherche passe par une fonction Supabase (`supabase/functions/books`) qui in
 Sans clé, Google refuse presque toutes les requêtes (quota anonyme partagé par tout le monde) : la recherche ne s'appuie alors que sur la BnF et Open Library.
 La clé se range dans Supabase → Edge Functions → Secrets, sous le nom `GOOGLE_BOOKS_KEY`. Elle n'apparaît jamais dans l'appli.
 
+## Aucun appel direct vers des services tiers depuis le navigateur
+Pour que l'adresse IP des lecteurs ne parte pas chez Google ou Internet Archive :
+- les polices (Bricolage Grotesque, Literata, licence OFL) sont servies par l'appli (`@fontsource-variable/*`, importées dans `src/main.tsx`) ;
+- Open Library passe par la fonction `books` (`{ ol: 'search', q }` et `{ ol: 'editions', work }`) ;
+- les couvertures d'Open Library et de Google passent par la fonction `cover` (`src/lib/extimg.ts`).
+  Une balise `<img>` n'envoie pas de jeton : cette fonction se déploie **sans vérification JWT**
+  (`supabase functions deploy cover --no-verify-jwt`). Elle ne relaie que des images, depuis une liste fermée d'hôtes.
+
 ## Garder la base éveillée
 L'offre gratuite de Supabase met le projet en pause après 7 jours sans activité. Le workflow `.github/workflows/keepalive.yml` appelle la fonction `ping()` tous les 3 jours.
 GitHub suspend les tâches planifiées d'un dépôt sans aucun commit pendant 60 jours : relance-la depuis l'onglet Actions si ça arrive.

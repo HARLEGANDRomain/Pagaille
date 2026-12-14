@@ -2,6 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { clamp, coverPattern, hash, spineColors, STATUS_LABEL } from './logic'
 import { spineOf } from './shelves'
+import { ext } from './extimg'
 import type { Status, UserBook } from '../types'
 
 /* ---------- notifications ---------- */
@@ -116,7 +117,7 @@ export function Cover({ title, author, url, onClick }: { title: string; author: 
       >
         <b>{title}</b>
         <span>{author}</span>
-        {url && !bad && <img src={url} alt="" loading="lazy" onError={() => setBad(true)} onLoad={(e) => { if (e.currentTarget.naturalWidth < 20) setBad(true) }} />}
+        {url && !bad && <img src={ext(url)!} alt="" loading="lazy" onError={() => setBad(true)} onLoad={(e) => { if (e.currentTarget.naturalWidth < 20) setBad(true) }} />}
       </button>
     </div>
   )

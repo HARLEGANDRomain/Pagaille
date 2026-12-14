@@ -1,6 +1,7 @@
 /* Fonction serveur « books » : recherche de livres pour Pagaille.
    - Google Books avec la clé du projet (secret GOOGLE_BOOKS_KEY) : sans clé, Google refuse vite (quota anonyme partagé).
    - Catalogue de la BnF (SRU, dépôt légal) : couvre les éditions françaises que Google et Open Library ratent.
+   - Open Library (recherche d'œuvres et liste d'éditions), relayé pour que le navigateur ne l'appelle pas lui-même.
    - Cache en base (table book_cache) : une même recherche ne coûte qu'une fois le quota Google.
    Tout est renvoyé au format « volume Google Books » pour que l'appli n'ait qu'un seul format à lire. */
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -188,6 +189,26 @@ async function synopsis(isbn: string, title: string, author: string): Promise<{ 
   } catch { return { synopsis: null } }
 }
 
+/* ---------- Open Library (relais) ----------
+   Le navigateur n'appelle plus openlibrary.org lui-même : l'adresse IP des lecteurs reste chez nous.
+   On ne relaie que deux requêtes précises, construites ici (jamais une adresse venue du client). */
+const OL_FIELDS = 'key,title,author_name,first_publish_year,cover_i,number_of_pages_median,edition_count,subject,editions,editions.key,editions.title,editions.language,editions.cover_i,editions.isbn,editions.publisher'
+async function olJson(url: string): Promise<unknown> {
+  const r = await fetchT(url, 8000)
+  if (!r.ok) throw new Error(`openlibrary ${r.status}`)
+  return await r.json()
+}
+async function openLibrary(kind: string, value: string) {
+  if (kind === 'search') {
+    const q = value.trim()
+    return await cached(`ol:${fold(q)}`, 7, () => olJson(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&fields=${OL_FIELDS}&limit=12&lang=fr`))
+  }
+  if (kind === 'editions' && /^OL\d+W$/.test(value)) {
+    return await cached(`ole:${value}`, 14, () => olJson(`https://openlibrary.org/works/${value}/editions.json?limit=30`))
+  }
+  throw new Error('requête open library invalide')
+}
+
 /** La passerelle a déjà vérifié la signature du jeton ; on n'accepte que les personnes connectées (pas la clé publique seule). */
 function role(req: Request): string {
   try {
@@ -202,8 +223,12 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: 'connexion requise' }), { status: 401, headers: { ...CORS, 'Content-Type': 'application/json' } })
   }
   try {
-    const body = await req.json() as { q?: string; isbn?: string; title?: string; author?: string; subject?: string; synopsis?: string }
+    const body = await req.json() as { q?: string; isbn?: string; title?: string; author?: string; subject?: string; synopsis?: string; ol?: string; work?: string }
     const clean = (s?: string) => (s ?? '').trim().slice(0, 200)
+    if (body.ol) {
+      const data = await openLibrary(body.ol, body.ol === 'search' ? clean(body.q) : clean(body.work))
+      return new Response(JSON.stringify(data), { headers: { ...CORS, 'Content-Type': 'application/json' } })
+    }
     let out
     if (body.synopsis && body.title) out = await synopsis(/^\d{13}$/.test(body.isbn ?? '') ? body.isbn! : '', clean(body.title), clean(body.author))
     else if (body.isbn && /^\d{13}$/.test(body.isbn)) out = await byIsbn(body.isbn)

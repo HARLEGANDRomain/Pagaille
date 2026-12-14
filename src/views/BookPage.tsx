@@ -3,6 +3,7 @@ import { getNote, removeBook, saveNote, saveSynopsis, switchEdition, updateBook 
 import { explain } from '../lib/supabase'
 import { pct, STATUS_LABEL, totalOf } from '../lib/logic'
 import { FORMAT_LABEL } from '../lib/openlibrary'
+import { ext } from '../lib/extimg'
 import { editionsFor, synopsisFor } from '../lib/booksearch'
 import { autoSpineWidth, Bar, Cover, coverOf, Err, Pill, Spine, SPINE_MAX, SPINE_MIN, spineWidth, Synopsis, useToast } from '../lib/ui'
 import { inkFor, isHex, isStatusShelf, labelOf, layoutOf, spineOf } from '../lib/shelves'
@@ -363,7 +364,7 @@ export default function BookPage({ id, onBack, onRead }: { id: string; onBack: (
                 <div className="cover-grid">
                   {list.map((u) => (
                     <button key={u} className="cover-opt" aria-pressed={coverOf(b) === u} onClick={() => setCover(u === b.edition?.cover_url ? null : u)} aria-label="Choisir cette couverture">
-                      <img src={u} alt="" loading="lazy" onError={(e) => { (e.currentTarget.parentElement as HTMLElement).hidden = true }} onLoad={(e) => { if (e.currentTarget.naturalWidth < 20) (e.currentTarget.parentElement as HTMLElement).hidden = true }} />
+                      <img src={ext(u)!} alt="" loading="lazy" onError={(e) => { (e.currentTarget.parentElement as HTMLElement).hidden = true }} onLoad={(e) => { if (e.currentTarget.naturalWidth < 20) (e.currentTarget.parentElement as HTMLElement).hidden = true }} />
                     </button>
                   ))}
                 </div>
