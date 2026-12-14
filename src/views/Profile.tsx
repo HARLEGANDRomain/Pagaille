@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { explain } from '../lib/supabase'
 import { fmtCm, fmtMinutes, plural, reached, nextMark, RITUAL_CHOICES } from '../lib/logic'
 import { removeOwnImage, uploadImage } from '../lib/images'
+import { LegalLinks } from './Legal'
 import { labelOf, layoutOf } from '../lib/shelves'
 import { Avatar, Err, useToast } from '../lib/ui'
 import { useStore } from '../lib/store'
@@ -170,6 +171,7 @@ export default function Profile() {
         )}
         <hr className="rule" />
         <div><button className="btn" onClick={() => void st.signOut()}>Se déconnecter</button></div>
+        <LegalLinks />
       </section>
       {cropSrc && <ImageCropper source={cropSrc} outW={320} outH={320} round title="Recadrer ta photo" onDone={sendCropped} onCancel={() => setCropSrc(null)} />}
     </>

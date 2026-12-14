@@ -13,6 +13,8 @@ import Shop from './views/Shop'
 import AddBook, { type AddInitial } from './components/AddBook'
 import ChatPanel from './components/ChatPanel'
 import BookPage from './views/BookPage'
+import { legalOf, LegalView, type LegalPage } from './views/Legal'
+import TermsGate from './components/TermsGate'
 import Scene from './components/Scene'
 import Desk from './components/Desk'
 import { initDesk } from './lib/trinkets/desk'
@@ -106,11 +108,25 @@ function useRoute() {
   const [r, setR] = useState<Route>(readRoute)
   const [, setBook] = useState(readBookId)
   useEffect(() => {
-    const f = () => { setR(readRoute()); setBook(readBookId()); window.scrollTo(0, 0) }
+    const f = () => {
+      if (legalOf(location.hash)) return // page légale par-dessus : l'onglet en dessous ne change pas
+      setR(readRoute()); setBook(readBookId()); window.scrollTo(0, 0)
+    }
     window.addEventListener('hashchange', f)
     return () => window.removeEventListener('hashchange', f)
   }, [])
   return r
+}
+
+/** Page légale demandée par l'adresse (#mentions, #confidentialite, #cgu), sinon null. */
+function useLegal() {
+  const [p, setP] = useState<LegalPage | null>(() => legalOf(location.hash))
+  useEffect(() => {
+    const f = () => setP(legalOf(location.hash))
+    window.addEventListener('hashchange', f)
+    return () => window.removeEventListener('hashchange', f)
+  }, [])
+  return p
 }
 
 function useOnline() {
@@ -204,10 +220,13 @@ function Shell() {
 
 export default function App() {
   const { session, ready } = useAuth()
+  const legal = useLegal()
   if (!ready) return <div className="auth"><p className="muted" role="status">Chargement…</p></div>
   return (
     <ToastProvider>
       {session ? <StoreProvider key={session.user.id} session={session}><ChatProvider><Shell /></ChatProvider></StoreProvider> : <Login />}
+      {session && !legal && <TermsGate session={session} />}
+      {legal && <LegalView page={legal} />}
     </ToastProvider>
   )
 }

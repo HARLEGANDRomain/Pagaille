@@ -1,4 +1,5 @@
 import { VARIANTS, bestStreakReward } from '../src/lib/trinkets/variants'
+import { TERMS_VERSION } from '../src/views/Legal'
 /* Faux Supabase en mémoire, utilisé UNIQUEMENT pour les essais d'interface hors ligne (MOCK=1).
    Il imite les tables, les déclencheurs utiles et quelques fonctions ; il ne prouve rien sur la vraie base. */
 export { explain } from '../src/lib/explain'
@@ -133,8 +134,9 @@ class Q {
 }
 
 const listeners: ((r: Row) => void)[] = []
-const user = { id: ME, email: 'romain@exemple.fr' }
-const session = { user, access_token: 'mock' }
+// CGU : acceptées d'office (les anciens parcours n'ont pas à les cocher) ; localStorage['mock.terms'] = '0' pour voir la demande d'accord.
+const user: any = { id: ME, email: 'romain@exemple.fr', user_metadata: globalThis.localStorage?.getItem('mock.terms') === '0' ? {} : { terms_version: TERMS_VERSION } }
+let session: any = { user, access_token: 'mock' }
 let authCb: ((e: string, s: any) => void) | null = null
 
 const presenceMe = new Map<string, Row>(), presenceSubs: (() => void)[] = []
@@ -224,6 +226,10 @@ export const supabase = {
     onAuthStateChange: (cb: (e: string, s: any) => void) => { authCb = cb; return { data: { subscription: { unsubscribe() {} } } } },
     signInWithOtp: async () => ({ error: null }),
     verifyOtp: async () => { localStorage.removeItem('mock-out'); authCb?.('SIGNED_IN', session); return { error: null } },
+    updateUser: async ({ data }: { data?: Row }) => {
+      session = { ...session, user: { ...session.user, user_metadata: { ...session.user.user_metadata, ...data } } }
+      authCb?.('USER_UPDATED', session); return { data: { user: session.user }, error: null }
+    },
     signOut: async () => { localStorage.setItem('mock-out', '1'); authCb?.('SIGNED_OUT', null) },
   },
   // Présence : localStorage['mock.readers'] = ids des amis « en train de lire » (ex. '["u-ines"]') ; track() ajoute soi.

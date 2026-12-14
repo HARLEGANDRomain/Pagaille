@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { explain, supabase } from '../lib/supabase'
 import { Err } from '../lib/ui'
+import { LegalLinks, TERMS_VERSION } from './Legal'
+import { PENDING_KEY } from '../components/TermsGate'
 
 /* Connexion par code à 6 chiffres reçu par e-mail.
    Pas de lien magique : sur téléphone, le lien s'ouvrirait dans un autre navigateur que l'appli installée. */
@@ -11,6 +13,7 @@ export default function Login() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [wait, setWait] = useState(0)
+  const [agree, setAgree] = useState(false)
   const codeRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -25,6 +28,9 @@ export default function Login() {
     e?.preventDefault()
     const addr = email.trim().toLowerCase()
     if (!/^\S+@\S+\.\S+$/.test(addr)) return setError('Cette adresse e-mail ne semble pas complète.')
+    if (!agree) return setError('Coche la case pour accepter les conditions.')
+    // Repère lu par TermsGate une fois connecté : l'accord est alors enregistré sur le compte.
+    try { sessionStorage.setItem(PENDING_KEY, TERMS_VERSION) } catch { /* sans effet */ }
     setBusy(true); setError('')
     const { error } = await supabase.auth.signInWithOtp({ email: addr, options: { shouldCreateUser: true } })
     setBusy(false)
@@ -59,6 +65,10 @@ export default function Login() {
               Ton adresse e-mail
               <input type="email" autoComplete="email" inputMode="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="prenom@exemple.fr" />
             </label>
+            <label className="consent small">
+              <input type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setError('') }} />
+              <span>J’ai 15 ans ou plus, et j’accepte les <a href="#cgu">conditions d’utilisation</a> et la <a href="#confidentialite">politique de confidentialité</a>.</span>
+            </label>
             <Err>{error}</Err>
             <button className="btn primary" disabled={busy}>{busy ? 'Envoi…' : 'Recevoir un code'}</button>
             <p className="muted small">Pas de mot de passe : on t’envoie un code à 6 chiffres. Premier passage ? Ton compte est créé automatiquement.</p>
@@ -81,6 +91,7 @@ export default function Login() {
             <p id="hint" className="muted small">Rien reçu ? Regarde dans les courriers indésirables.</p>
           </form>
         )}
+        <LegalLinks />
       </div>
     </div>
   )
