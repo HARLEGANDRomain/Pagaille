@@ -13,6 +13,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   const [min, setMin] = useState(10)
   const [days, setDays] = useState(4)
   const [tastes, setTastes] = useState<string[]>([])
+  const [share, setShare] = useState(false) // confidentialité par défaut : la bibliothèque reste privée tant qu'on ne l'a pas choisi
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -20,7 +21,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     e.preventDefault()
     if (!name.trim()) return setError('Dis-nous comment t’appeler.')
     setBusy(true); setError('')
-    try { await st.patchProfile({ display_name: name.trim(), daily_minutes: min, days_goal: days, tastes }); onDone() }
+    try { await st.patchProfile({ display_name: name.trim(), daily_minutes: min, days_goal: days, tastes, share_library: share }); onDone() }
     catch (err) { setError(explain(err)); setBusy(false) }
   }
 
@@ -57,6 +58,10 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
             ))}
           </div>
         </fieldset>
+        <label className="consent">
+          <input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />
+          <span>Montrer ma bibliothèque aux membres de mes cercles<br /><span className="muted small">Facultatif. Tes notes et le détail de tes lectures restent toujours privés. Modifiable dans ton profil.</span></span>
+        </label>
         <Err>{error}</Err>
         <button className="btn primary" disabled={busy}>{busy ? 'Un instant…' : 'Entrer dans ma bibliothèque'}</button>
       </form>

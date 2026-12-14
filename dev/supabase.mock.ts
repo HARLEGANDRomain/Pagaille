@@ -258,7 +258,13 @@ export const supabase = {
   removeChannel: async () => {},
   functions: {
     // Recherche hors ligne : deux notices au format de la fonction serveur.
-    invoke: async (_name: string, { body }: { body: Row }) => body.ol
+    invoke: async (name: string, { body }: { body: Row }) => name === 'account'
+      ? body.action === 'export'
+        ? { data: { format: 'Pagaille, copie des données personnelles', account: { id: ME, email: user.email }, profile: db.profiles.find((p) => p.id === ME), books: db.user_books.filter((b) => b.user_id === ME) }, error: null }
+        : body.action === 'delete' && body.confirm === 'SUPPRIMER'
+          ? (localStorage.setItem('mock.deleted', '1'), { data: { deleted: true, images: 0 }, error: null })
+          : { data: null, error: { message: 'confirmation manquante' } }
+      : body.ol
       ? { data: body.ol === 'search' ? { docs: [] } : { entries: [] }, error: null }
       : body.synopsis
       ? { data: { synopsis: /fahrenheit|dune|corne/i.test(String(body.title)) ? '<p>Dans un futur où les pompiers brûlent les livres, Montag commence à douter de sa mission.</p><p>Un roman sur la mémoire, la censure et le goût de lire.</p>' : null }, error: null }

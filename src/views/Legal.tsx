@@ -88,7 +88,7 @@ function Confidentialite() {
 
       <Sec title="Qui voit quoi">
         <ul>
-          <li><b>Les membres de vos cercles</b> voient votre prénom, votre avatar, vos messages, votre place dans la pièce, le fait que vous lisez en ce moment, vos pages lues dans le défi du cercle et les événements de lecture (livre commencé, terminé…). Ils ne voient votre bibliothèque que si vous l’avez rendue visible dans votre profil, et seulement les étagères cochées.</li>
+          <li><b>Les membres de vos cercles</b> voient votre prénom, votre avatar, vos messages, votre place dans la pièce, le fait que vous lisez en ce moment, vos pages lues dans le défi du cercle et les événements de lecture (livre commencé, terminé…). Ils ne voient votre bibliothèque que si vous l’avez rendue visible (ce n’est pas le cas par défaut), et seulement les étagères cochées.</li>
           <li><b>Personne d’autre</b> ne voit vos notes personnelles et le détail de vos sessions.</li>
           <li>Votre photo de profil et les couvertures que vous importez sont stockées à une adresse non devinable, mais accessible à quiconque la connaît.</li>
         </ul>
@@ -107,7 +107,7 @@ function Confidentialite() {
       <Sec title="Durée de conservation">
         <ul>
           <li>Vos données de compte et de lecture : tant que votre compte existe. Un compte sans connexion pendant <b>2 ans</b> est supprimé, après un e-mail d’avertissement envoyé un mois avant.</li>
-          <li>À la suppression du compte, toutes vos données sont effacées, y compris vos photos ; vos messages dans les cercles sont supprimés.</li>
+          <li>À la suppression du compte, toutes vos données sont effacées, y compris vos photos et vos messages dans les cercles. Les cercles continuent pour leurs autres membres (le plus ancien en prend la charge si besoin) ; un cercle resté vide est supprimé.</li>
           <li>Journaux techniques : quelques jours.</li>
           <li>Les résultats de recherche de livres sont gardés en cache quelques semaines, sans lien avec votre compte.</li>
         </ul>
@@ -119,7 +119,8 @@ function Confidentialite() {
 
       <Sec title="Vos droits">
         <p>Vous pouvez à tout moment accéder à vos données, les corriger, les effacer, en recevoir une copie dans un format lisible (portabilité), vous opposer à un traitement ou en demander la limitation. La plupart des corrections se font directement dans votre profil.</p>
-        <p>Pour toute autre demande, notamment la suppression de votre compte ou la copie de vos données, écrivez à <Mail /> depuis l’adresse de votre compte. Une réponse vous est apportée dans un délai d’un mois.</p>
+        <p>Dans votre profil, la partie <b>« Tes données »</b> permet de télécharger une copie de toutes vos données (fichier JSON) et de supprimer votre compte, immédiatement et définitivement.</p>
+        <p>Pour toute autre demande, écrivez à <Mail /> depuis l’adresse de votre compte. Une réponse vous est apportée dans un délai d’un mois.</p>
         <p>Si vous estimez que vos droits ne sont pas respectés, vous pouvez adresser une réclamation à la CNIL (<a href="https://www.cnil.fr/fr/plaintes" target="_blank" rel="noopener">cnil.fr/fr/plaintes</a>).</p>
       </Sec>
 
@@ -173,7 +174,7 @@ function Cgu() {
       </Sec>
 
       <Sec title="8. Fin d’utilisation">
-        <p>Vous pouvez arrêter quand vous voulez et demander la suppression de votre compte (voir la <a href="#confidentialite">politique de confidentialité</a>).</p>
+        <p>Vous pouvez arrêter quand vous voulez et supprimer votre compte depuis votre profil (« Tes données »). Voir aussi la <a href="#confidentialite">politique de confidentialité</a>.</p>
       </Sec>
 
       <Sec title="9. Modification des conditions">

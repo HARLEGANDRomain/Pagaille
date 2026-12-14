@@ -7,6 +7,7 @@ import { labelOf, layoutOf } from '../lib/shelves'
 import { Avatar, Err, useToast } from '../lib/ui'
 import { useStore } from '../lib/store'
 import ImageCropper from '../components/ImageCropper'
+import MyData from '../components/MyData'
 
 const COLORS = ['#161D3A', '#7A2333', '#1F4D45', '#1D3F6E', '#C9772B', '#4A2C5E', '#B5423A', '#2A2D3A']
 
@@ -173,6 +174,7 @@ export default function Profile() {
         <div><button className="btn" onClick={() => void st.signOut()}>Se déconnecter</button></div>
         <LegalLinks />
       </section>
+      <MyData />
       {cropSrc && <ImageCropper source={cropSrc} outW={320} outH={320} round title="Recadrer ta photo" onDone={sendCropped} onCancel={() => setCropSrc(null)} />}
     </>
   )

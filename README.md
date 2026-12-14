@@ -38,6 +38,17 @@ Pour que l'adresse IP des lecteurs ne parte pas chez Google ou Internet Archive 
   Une balise `<img>` n'envoie pas de jeton : cette fonction se déploie **sans vérification JWT**
   (`supabase functions deploy cover --no-verify-jwt`). Elle ne relaie que des images, depuis une liste fermée d'hôtes.
 
+## Données personnelles (RGPD)
+- **Profil → « Tes données »** : copie de ses données (JSON) et suppression du compte, via la fonction `account`
+  (`supabase/functions/account`, déployée **sans vérification JWT** : elle vérifie elle-même le jeton de session).
+- Supprimer un compte efface ses lignes (cascades), ses images (`avatars/<uid>/`, `covers/<uid>/`) et ses messages.
+  Ses cercles continuent : le membre le plus ancien devient responsable, un cercle vide est supprimé (déclencheur `circle_member_left`).
+- **Comptes inactifs** : tâche pg_cron `pagaille-purge-inactifs` (tous les jours à 03:17 UTC) → `account` `{ action: 'purge' }`.
+  Avertissement par e-mail à 23 mois d'inactivité, suppression 30 jours plus tard (au plus tôt 2 ans après la dernière activité).
+  **Jamais de suppression sans e-mail envoyé** : tant que `RESEND_API_KEY` et `MAIL_FROM` ne sont pas dans les secrets des
+  Edge Functions, personne n'est prévenu, donc personne n'est supprimé. Secret de la tâche : `pagaille_cron_secret` dans Vault.
+- Nouveau compte : bibliothèque **privée par défaut** (`profiles.share_library` = false), choix proposé à l'accueil.
+
 ## Garder la base éveillée
 L'offre gratuite de Supabase met le projet en pause après 7 jours sans activité. Le workflow `.github/workflows/keepalive.yml` appelle la fonction `ping()` tous les 3 jours.
 GitHub suspend les tâches planifiées d'un dépôt sans aucun commit pendant 60 jours : relance-la depuis l'onglet Actions si ça arrive.

@@ -3,6 +3,7 @@ import { explain, supabase } from '../lib/supabase'
 import { Err } from '../lib/ui'
 import { LegalLinks, TERMS_VERSION } from './Legal'
 import { PENDING_KEY } from '../components/TermsGate'
+import { DELETED_KEY } from '../components/MyData'
 
 /* Connexion par code à 6 chiffres reçu par e-mail.
    Pas de lien magique : sur téléphone, le lien s'ouvrirait dans un autre navigateur que l'appli installée. */
@@ -14,6 +15,8 @@ export default function Login() {
   const [error, setError] = useState('')
   const [wait, setWait] = useState(0)
   const [agree, setAgree] = useState(false)
+  // Juste après une suppression de compte : on le confirme une fois.
+  const [deleted] = useState(() => { try { const d = sessionStorage.getItem(DELETED_KEY) === '1'; sessionStorage.removeItem(DELETED_KEY); return d } catch { return false } })
   const codeRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -59,6 +62,7 @@ export default function Login() {
           </p>
         </div>
 
+        {deleted && <p className="panel" role="status">Ton compte et toutes ses données ont été supprimés.</p>}
         {step === 'email' ? (
           <form className="stack" onSubmit={send} noValidate>
             <label className="field">
