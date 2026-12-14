@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { explain } from '../lib/supabase'
 import { norm, pct, plural, STATUS_LABEL, totalOf } from '../lib/logic'
 import { genresOf, GENRES, short } from '../lib/genres'
-import { booksOn, isStatusShelf, labelOf, layoutOf, spineOf, STATUS_SHELVES } from '../lib/shelves'
+import { booksOn, isStatusShelf, labelOf, layoutOf, orderOn, placeIn, spineOf, STATUS_SHELVES } from '../lib/shelves'
 import { Bar, Pill, Spine, spineWidth, useToast } from '../lib/ui'
 import { useStore } from '../lib/store'
 import ShelfManager from '../components/ShelfManager'
 import type { ShelfDef, Status, UserBook } from '../types'
 
 const SORTERS: Record<string, (a: UserBook, b: UserBook) => number> = {
+  manuel: (a, b) => b.added_at.localeCompare(a.added_at), // ton ordre : l'ordre enregistré par étagère, les autres livres par ajout récent
   recent: (a, b) => b.added_at.localeCompare(a.added_at),
   titre: (a, b) => a.work.title.localeCompare(b.work.title, 'fr'),
   auteur: (a, b) => a.work.author.split(' ').pop()!.localeCompare(b.work.author.split(' ').pop()!, 'fr'),
@@ -93,7 +94,14 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
   const st = useStore()
   const toast = useToast()
   const [filter, setFilter] = useState<'tous' | Status>('tous')
-  const [sort, setSort] = useState('recent')
+  const [sort, setSortState] = useState(() => { try { return localStorage.getItem('pagaille.libsort') || 'manuel' } catch { return 'manuel' } })
+  const setSort = (v: string) => { setSortState(v); try { localStorage.setItem('pagaille.libsort', v) } catch { /* sans effet */ } }
+  const sortRef = useRef(sort)
+  sortRef.current = sort
+  const setSortRef = useRef(setSort)
+  setSortRef.current = setSort
+  // Ids affichés par étagère, dans l'ordre (y compris ceux repliés dans la pile « +N ») : sert à placer un livre lâché.
+  const shownIds = useRef<Record<string, string[]>>({})
   const [view, setView] = useState<'tranches' | 'liste'>('tranches')
   const [q, setQ] = useState('')
   const [genre, setGenre] = useState('')
@@ -139,6 +147,13 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
       root.querySelectorAll('.shelf.over').forEach((s) => { if (s !== t) s.classList.remove('over') })
       t?.classList.add('over')
       drag.target = t
+      // Repère de dépose : un trait avant la tranche visée (ou après la dernière de la planche).
+      root.querySelectorAll('.ins-before,.ins-after').forEach((x) => x.classList.remove('ins-before', 'ins-after'))
+      if (t) {
+        const sp = [...t.querySelectorAll<HTMLElement>('.spine[data-id]')].filter((el) => el.dataset.id !== drag!.id)
+        const before = sp.find((el) => { const r = el.getBoundingClientRect(); return last.x < r.left + r.width / 2 })
+        if (before) before.classList.add('ins-before'); else sp.at(-1)?.classList.add('ins-after')
+      }
     }
     // Près du haut ou du bas de l'écran, la page défile pour atteindre une étagère lointaine
     // (sur téléphone, les étagères sont empilées et la barre de navigation masque le bas).
@@ -161,6 +176,7 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
       drag.el.classList.remove('lifting')
       document.body.classList.remove('dragging')
       root.querySelectorAll('.shelf.over').forEach((s) => s.classList.remove('over'))
+      root.querySelectorAll('.ins-before,.ins-after').forEach((x) => x.classList.remove('ins-before', 'ins-after'))
       drag = null
     }
     // Soulève la tranche : on la clone, le clone suit le doigt ou la souris.
@@ -210,7 +226,34 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
       setTimeout(() => { blockClick = false }, 80)
       const drop = d.target?.dataset.drop
       const from = d.el.closest<HTMLElement>('.shelf[data-drop]')?.dataset.drop
-      if (drop && drop !== from) void relocate(d.id, drop, from)
+      if (!drop || !d.target) return
+      const index = dropIndex(d.target, drop, d.id, last.x)
+      if (drop !== from) void relocate(d.id, drop, from)
+      void reorder(d.id, drop, index, drop === from)
+    }
+    /** Place visée sur l'étagère, comptée sans le livre déplacé : avant la première tranche (de la planche visée) dont le milieu
+        est à droite du pointeur ; sinon juste après la dernière tranche de cette planche. */
+    function dropIndex(row: HTMLElement, shelf: string, id: string, x: number): number {
+      const ids = (shownIds.current[shelf] ?? []).filter((v) => v !== id)
+      // Plusieurs planches : celle sous le pointeur est `row` ; on prend ses tranches (sans le livre soulevé).
+      const spines = [...row.querySelectorAll<HTMLElement>('.spine[data-id]')].filter((el) => el.dataset.id !== id)
+      if (!spines.length) return ids.length
+      const before = spines.find((el) => { const r = el.getBoundingClientRect(); return x < r.left + r.width / 2 })
+      if (before) { const i = ids.indexOf(before.dataset.id!); return i < 0 ? ids.length : i }
+      const i = ids.indexOf(spines[spines.length - 1].dataset.id!)
+      return i < 0 ? ids.length : i + 1
+    }
+    async function reorder(id: string, shelf: string, index: number, same: boolean) {
+      const cur = stRef.current
+      const ids = shownIds.current[shelf] ?? []
+      if (same && ids.indexOf(id) === index) return // lâché à sa place
+      const next = placeIn(layoutRef.current, shelf, ids, id, index)
+      if (sortRef.current !== 'manuel') {
+        setSortRef.current('manuel')
+        if (same) toast('Tri passé sur « Ton ordre » pour garder ta disposition.')
+      }
+      try { await cur.patchProfile({ shelf_layout: next }) }
+      catch (e) { toast(explain(e)) }
     }
     const click = (e: MouseEvent) => {
       if (blockClick) { e.stopPropagation(); e.preventDefault(); blockClick = false; return }
@@ -291,7 +334,7 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
             </select>
           )}
           <select className="search" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Trier" style={{ width: 'auto' }}>
-            {[['recent', 'Ajout récent'], ['titre', 'Titre'], ['auteur', 'Auteur'], ['genre', 'Genre'], ['avance', 'Avancement'], ['note', 'Note'], ['couleur', 'Couleur']].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            {[['manuel', 'Ton ordre'], ['recent', 'Ajout récent'], ['titre', 'Titre'], ['auteur', 'Auteur'], ['genre', 'Genre'], ['avance', 'Avancement'], ['note', 'Note'], ['couleur', 'Couleur']].map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
           <button className="chip" aria-pressed={view === 'liste'} onClick={() => setView(view === 'liste' ? 'tranches' : 'liste')}>Vue liste</button>
           <button className="btn sm" onClick={() => setOrganize(true)}>Organiser les étagères</button>
@@ -319,10 +362,12 @@ export default function Library({ onAdd, onOpen }: { onAdd: () => void; onOpen: 
         </div>
       ) : (
         <>
-          <p className="muted small" style={{ marginTop: 12 }}>Glisse un livre d’une étagère à l’autre pour changer son statut, ou sur une de tes étagères (Favoris, SF…) pour l’y ranger : il garde aussi son statut.</p>
+          <p className="muted small" style={{ marginTop: 12 }}>Glisse un livre d’une étagère à l’autre pour changer son statut, ou sur une de tes étagères (Favoris, SF…) pour l’y ranger : il garde aussi son statut. Il se pose là où tu le lâches, et tu peux aussi réordonner une même étagère.</p>
           <div className="shelves">
             {shelvesShown.map((d) => {
-              const bs = booksOn(d, list).filter((b) => filter === 'tous' || b.status === filter)
+              const on = booksOn(d, list).filter((b) => filter === 'tous' || b.status === filter)
+              const bs = sort === 'manuel' ? orderOn(d, on) : on
+              shownIds.current[d.id] = bs.map((b) => b.id)
               const custom = !isStatusShelf(d.id)
               return (
                 <div key={d.id}>

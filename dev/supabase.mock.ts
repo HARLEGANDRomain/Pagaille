@@ -188,6 +188,26 @@ export const supabase = {
       if (!me) return { data: null, error: err('pas_membre') }
       me.seat = a.p_seat; return { data: a.p_seat, error: null }
     }
+    if (fn === 'circle_events') {
+      // localStorage['mock.noevents'] = '1' : fonction absente (PGRST202), pour vérifier le repli sur l'ancien fil.
+      if (globalThis.localStorage?.getItem('mock.noevents') === '1') return { data: null, error: { ...err('Could not find the function'), code: 'PGRST202' } }
+      const h = (x: number) => new Date(Date.now() - x * 3600e3).toISOString()
+      const e = (id: string, kind: string, user_id: string, display_name: string, at: string, work_title: string | null, extra: Record<string, unknown> = {}) =>
+        ({ id, kind, user_id, display_name, user_book_id: work_title ? 'b-' + id : null, work_title, at, n: null, minutes: null, with_circle: false, cheer_count: 0, cheered_by_me: false, ...extra })
+      return { data: [
+        e('e1', 'lecture', 'u-ines', 'Inès', h(2), 'Maus', { n: 34, minutes: 40, with_circle: true }),
+        e('e2', 'fini', 'u-malo', 'Malo', h(5), '7 lettres', { cheer_count: 2 }),
+        e('e3', 'serie', 'u-malo', 'Malo', h(26), null, { n: 4 }),
+        e('e4', 'ajout', 'u-kagu', 'Kagurugi', h(40), 'Dune'),
+        e('e5', 'ajout', 'u-kagu', 'Kagurugi', h(40.5), 'Ça'),
+        e('e6', 'ajout', 'u-kagu', 'Kagurugi', h(41), 'Après'),
+        e('e7', 'ajout', 'u-kagu', 'Kagurugi', h(41.2), 'Persepolis'),
+        e('e8', 'debut', 'u-ines', 'Inès', h(24 * 3), 'Maus'),
+        e('e9', 'missions', ME, 'Moi', h(24 * 6), null),
+        e('e10', 'abandon', 'u-ines', 'Inès', h(24 * 30), 'Ulysse'),
+        e('e11', 'lecture', 'u-malo', 'Malo', h(24 * 45), null, { minutes: 25 }),
+      ], error: null }
+    }
     if (fn === 'circle_feed') {
       // localStorage['mock.shelf'] = '0' : étagère vide (seulement « Maus »).
       const more = globalThis.localStorage?.getItem('mock.shelf') === '0' ? [] : ([

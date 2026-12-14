@@ -3,7 +3,7 @@ import { listPlans, missionKey, streakKey, weekStatsOf } from '../lib/api'
 import { fmtPlan, planPhase } from '../components/Plans'
 import { explain } from '../lib/supabase'
 import {
-  DAYS_MISSION, FINAL_MISSION, finalProgress, MIN_DAILY_REWARD, fmtCm, fmtMinutes, hash, iso, nextMark, pct, plural, reached, totalOf,
+  DAYS_MISSION, FINAL_MISSION, finalProgress, MIN_DAILY_REWARD, CLOSE_REWARD, fmtCm, fmtMinutes, hash, iso, nextMark, pct, plural, reached, totalOf,
   weekDates, weekMissions, CM, applyPage,
 } from '../lib/logic'
 import { spineOf } from '../lib/shelves'
@@ -122,7 +122,7 @@ function QuickLog({ book, onClose }: { book: UserBook; onClose: () => void }) {
       if (r.queued) toast('Pas de réseau : ta lecture est gardée sur ton téléphone et sera envoyée au retour de la connexion.')
       else {
         toast((r.res.gained ? `+${r.res.gained} pages, ta pile gagne ${(r.res.gained * CM * 10).toFixed(1).replace('.', ',')} mm` : `${r.res.minutes} minutes notées`) + (r.ritual ? `. Rituel du jour tenu, +${MIN_DAILY_REWARD} signets` : ''))
-        if (r.res.finished) toast('Livre terminé, +30 signets.')
+        if (r.res.finished) toast(`Livre terminé, +${CLOSE_REWARD.fini} signets.`)
         if (r.mark) toast(`Ta pile dépasse ${r.mark}.`)
       }
       onClose()
@@ -200,7 +200,6 @@ export default function Today({ onAdd, onOpen, onStart }: { onAdd: () => void; o
         </div>
         <div className="row head-actions">
           <button className="btn" onClick={onAdd}>Ajouter un livre</button>
-          <a className="wallet-chip" href="#boutique" aria-label={`${st.signets} signets, ouvrir la boutique`}><span className="signet" aria-hidden="true" /> <b className="num">{st.signets}</b> <span className="small">Boutique</span></a>
         </div>
       </div>
       <div className="cols">
@@ -218,7 +217,7 @@ export default function Today({ onAdd, onOpen, onStart }: { onAdd: () => void; o
                   {totalOf(current) > 0 && (
                     <div className="stack" style={{ gap: 6 }}>
                       <Bar v={current.page} g={totalOf(current)} />
-                      <p className="small num">Page {current.page} sur {totalOf(current)}, {pct(current)} %</p>
+                      <p className="small num">Page {current.page} sur {totalOf(current)} <span className="pct-chip">{pct(current)} % du livre</span></p>
                     </div>
                   )}
                   <div className="row">

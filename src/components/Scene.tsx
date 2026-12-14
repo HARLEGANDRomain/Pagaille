@@ -4,7 +4,7 @@ import * as api from '../lib/api'
 import { type SessionResult } from '../lib/api'
 import { useReaders } from '../lib/presence'
 import Room from './Room'
-import { CM, MIN_DAILY_REWARD, clamp, plural, totalOf, weekDates, iso, fmtMinutes } from '../lib/logic'
+import { CM, MIN_DAILY_REWARD, CLOSE_REWARD, clamp, plural, totalOf, weekDates, iso, fmtMinutes } from '../lib/logic'
 import { Avatar, Err, useToast } from '../lib/ui'
 import { useStore } from '../lib/store'
 import { useChat } from '../lib/chat'
@@ -221,7 +221,7 @@ export default function Scene({ book, circle, onClose }: { book: UserBook; circl
               {plural(wd.filter((d) => readDays.has(d)).length, 'jour')} sur {st.profile.days_goal} cette semaine.
               {ritual ? ` Rituel du jour tenu, +${MIN_DAILY_REWARD} signets.` : ''}
               {mark ? ` Ta pile dépasse ${mark}.` : ''}
-              {res.finished ? ' Livre terminé, +30 signets.' : ''}
+              {res.finished ? ` Livre terminé, +${CLOSE_REWARD.fini} signets.` : ''}
             </p>
             <button ref={first} className="btn primary" onClick={onClose}>Revenir à l’accueil</button>
           </>

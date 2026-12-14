@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { booksOn, contrast, inkFor, layoutOf, moveShelf, newShelfId, spineOf, visibleLayout } from './shelves'
+import { booksOn, contrast, inkFor, layoutOf, moveShelf, newShelfId, orderOn, placeIn, spineOf, visibleLayout } from './shelves'
 import type { UserBook } from '../types'
 
 const book = (status: UserBook['status'], shelves: string[] = [], spine_color: string | null = null) =>
@@ -49,5 +49,26 @@ describe('couleur des tranches', () => {
   it('garde la couleur tirée du titre sans choix', () => {
     expect(spineOf(book('lire'))[0]).toMatch(/^#/)
     expect(spineOf(book('lire', [], '#ffffff'))).toEqual(['#ffffff', '#000000'])
+  })
+})
+
+describe('ordre des livres sur une étagère', () => {
+  const b = (id: string) => ({ id })
+  it('suit l’ordre enregistré, les autres livres à la suite', () => {
+    expect(orderOn({ id: 'lire', order: ['c', 'a'] }, [b('a'), b('b'), b('c'), b('d')]).map((x) => x.id)).toEqual(['c', 'a', 'b', 'd'])
+    expect(orderOn({ id: 'lire' }, [b('a'), b('b')]).map((x) => x.id)).toEqual(['a', 'b'])
+  })
+  it('pose le livre là où on le lâche, y compris en tête, en fin et depuis la même étagère', () => {
+    const l = layoutOf(null)
+    const at = (ids: string[], id: string, i: number) => placeIn(l, 'lire', ids, id, i).find((d) => d.id === 'lire')!.order
+    expect(at(['a', 'b', 'c'], 'x', 1)).toEqual(['a', 'x', 'b', 'c'])
+    expect(at(['a', 'b', 'c'], 'x', 0)).toEqual(['x', 'a', 'b', 'c'])
+    expect(at(['a', 'b', 'c'], 'x', 99)).toEqual(['a', 'b', 'c', 'x'])
+    expect(at(['a', 'b', 'c'], 'a', 2)).toEqual(['b', 'c', 'a']) // même étagère : l'index est compté sans le livre déplacé
+  })
+  it('garde l’ordre en relisant la disposition, mais pas des valeurs étranges', () => {
+    const l = layoutOf([{ id: 'lire', order: ['a', 3 as unknown as string, 'b'] }])
+    expect(l.find((d) => d.id === 'lire')!.order).toEqual(['a', 'b'])
+    expect('order' in l.find((d) => d.id === 'cours')!).toBe(false)
   })
 })

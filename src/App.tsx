@@ -12,7 +12,7 @@ import Profile from './views/Profile'
 import Shop from './views/Shop'
 import AddBook, { type AddInitial } from './components/AddBook'
 import ChatPanel from './components/ChatPanel'
-import BookDialog from './components/BookDialog'
+import BookPage from './views/BookPage'
 import Scene from './components/Scene'
 import Desk from './components/Desk'
 import { initDesk } from './lib/trinkets/desk'
@@ -26,12 +26,15 @@ const ROUTES = {
   cercle: ['Cercle', '<circle cx="8" cy="9" r="3.2"/><circle cx="17" cy="10" r="2.5"/><path d="M2.5 20c.6-3.4 2.7-5 5.5-5s4.9 1.6 5.5 5M15 15.2c3-.6 5.6.8 6.5 4.3"/>'],
   profil: ['Profil', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4.5 4-6.5 8-6.5s7 2 8 6.5"/>'],
 } as const
-// La boutique n'a pas sa place dans la barre (5 onglets tiennent sur un téléphone) : on y va par les signets.
-type Route = keyof typeof ROUTES | 'boutique'
+// La boutique n'a pas sa place dans la barre (5 onglets tiennent sur un téléphone) : on y va par le bouton flottant (14/12).
+// « livre/<id> » : la page d'un livre.
+type Route = keyof typeof ROUTES | 'boutique' | 'livre'
 const readRoute = (): Route => {
-  const h = location.hash.slice(1) as Route
-  return h in ROUTES || h === 'boutique' ? h : 'aujourdhui'
+  const h = location.hash.slice(1)
+  if (h.startsWith('livre/') && h.length > 6) return 'livre'
+  return h in ROUTES || h === 'boutique' ? (h as Route) : 'aujourdhui'
 }
+const readBookId = () => (location.hash.startsWith('#livre/') ? decodeURIComponent(location.hash.slice(7)) : null)
 
 /** Vrai tant que la fenêtre fait au moins `px` de large. */
 function useWide(px: number) {
@@ -85,10 +88,25 @@ function ChatBubble({ hidden }: { hidden: boolean }) {
   )
 }
 
+/** Bouton flottant de la boutique, sur toutes les pages (sauf la boutique elle-même et pendant la lecture).
+    Au-dessus de la bulle de discussion quand elle est là ; à gauche de la colonne de discussion sur grand écran. */
+function ShopFab({ hidden, stacked, docked }: { hidden: boolean; stacked: boolean; docked: boolean }) {
+  const st = useStore()
+  if (hidden) return null
+  return (
+    <a className={`shop-fab${stacked ? ' stacked' : ''}${docked ? ' docked' : ''}`} href="#boutique" aria-label={`Boutique, ${st.signets} signets`}>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></svg>
+      <span className="num">{st.signets}</span>
+      <span className="shop-fab-label">Boutique</span>
+    </a>
+  )
+}
+
 function useRoute() {
   const [r, setR] = useState<Route>(readRoute)
+  const [, setBook] = useState(readBookId)
   useEffect(() => {
-    const f = () => { setR(readRoute()); window.scrollTo(0, 0) }
+    const f = () => { setR(readRoute()); setBook(readBookId()); window.scrollTo(0, 0) }
     window.addEventListener('hashchange', f)
     return () => window.removeEventListener('hashchange', f)
   }, [])
@@ -116,7 +134,13 @@ function Shell() {
   const [add, setAdd] = useState<{ initial?: AddInitial } | null>(null)
   const wide = useWide(1400)
   const phone = !useWide(861)
-  const [open, setOpen] = useState<string | null>(null)
+  // Page d'un livre : on retient l'onglet d'où l'on vient, pour le bouton « Retour » et l'onglet allumé dans la barre.
+  const [from, setFrom] = useState<{ route: Route; inApp: boolean }>({ route: 'bibliotheque', inApp: false })
+  useEffect(() => { if (route !== 'livre') setFrom({ route, inApp: true }) }, [route])
+  const openBook = (id: string) => { location.hash = `livre/${encodeURIComponent(id)}` }
+  const back = () => { if (from.inApp && history.length > 1) history.back(); else location.hash = from.route }
+  const bookId = route === 'livre' ? readBookId() : null
+  const tab = route === 'livre' ? from.route : route
   const [scene, setScene] = useState<{ book: UserBook; circle: Circle | null } | null>(null)
 
   initDesk(st.uid, st.profile.equipped?.obj) // une seule fois par compte ; reprend l'objet porté avant cette version
@@ -129,7 +153,6 @@ function Shell() {
   const start = (book: UserBook | null, circle: Circle | null = null) => {
     const b = book ?? st.current ?? st.books.find((x) => x.status === 'lire' || x.status === 'pause')
     if (!b) { setAdd({}); return }
-    setOpen(null)
     setScene({ book: b, circle })
   }
 
@@ -148,30 +171,31 @@ function Shell() {
           <div className="logo" aria-label="Pagaille"><i /><i /><i />Pagaille</div>
           <nav className="nav" aria-label="Navigation principale">
             {(Object.keys(ROUTES) as (keyof typeof ROUTES)[]).map((k) => (
-              <a key={k} href={`#${k}`} aria-current={route === k ? 'page' : undefined}>
+              <a key={k} href={`#${k}`} aria-current={tab === k ? 'page' : undefined}>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ROUTES[k][1] }} />
                 {ROUTES[k][0]}
               </a>
             ))}
           </nav>
           <div className="rail-foot" data-perch="nav" data-perch-fixed="">
-            <a className="wallet" href="#boutique" aria-current={route === 'boutique' ? 'page' : undefined} title="Ouvrir la boutique"><span className="signet" aria-hidden="true" /><span className="num">{st.signets}</span> <span className="muted small" style={{ fontWeight: 400 }}>signets · boutique</span></a>
+            <p className="wallet" title="Tes signets"><span className="signet" aria-hidden="true" /><span className="num">{st.signets}</span> <span className="muted small" style={{ fontWeight: 400 }}>signets</span></p>
           </div>
         </aside>
         <main>
           {st.error && <div className="banner" role="alert"><span>{st.error}</span><button className="btn sm" onClick={() => void st.reload()}>Réessayer</button></div>}
-          {route === 'aujourdhui' && <Today onAdd={() => setAdd({})} onOpen={setOpen} onStart={(b, team) => start(b, team ? st.circles[0] ?? null : null)} />}
-          {route === 'bibliotheque' && <Library onAdd={() => setAdd({})} onOpen={setOpen} />}
+          {route === 'aujourdhui' && <Today onAdd={() => setAdd({})} onOpen={openBook} onStart={(b, team) => start(b, team ? st.circles[0] ?? null : null)} />}
+          {route === 'bibliotheque' && <Library onAdd={() => setAdd({})} onOpen={openBook} />}
           {route === 'decouvrir' && <Discover onPick={fromCatalog} />}
           {route === 'cercle' && <CircleView onStart={(c) => start(null, c)} />}
           {route === 'profil' && <Profile />}
           {route === 'boutique' && <Shop />}
+          {bookId && <BookPage key={bookId} id={bookId} onBack={back} onRead={(b) => start(b)} />}
         </main>
         {docked && <ChatDock />}
       </div>
       <ChatBubble hidden={docked || route === 'cercle' || !!scene} />
+      <ShopFab hidden={route === 'boutique' || !!scene} docked={docked} stacked={!docked && route !== 'cercle' && st.circles.length > 0} />
       {add && <AddBook initial={add.initial} onClose={() => setAdd(null)} />}
-      {open && <BookDialog id={open} onClose={() => setOpen(null)} onRead={(b) => start(b)} />}
       {scene && <Scene book={scene.book} circle={scene.circle} onClose={() => setScene(null)} />}
       {!scene && <Desk route={route} />}
     </>

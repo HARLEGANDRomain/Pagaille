@@ -2,7 +2,7 @@
 import { supabase } from './supabase'
 import { applyPage, escapeLike, iso, norm, totalOf, weekId } from './logic'
 import type {
-  CirclePlan, Circle, EditionHit, ShelfDef, FeedItem, Member, Message, Profile, SessionRow, Status, UserBook, WeekStat, WorkHit,
+  CirclePlan, Circle, CircleEvent, EditionHit, ShelfDef, FeedItem, Member, Message, Profile, SessionRow, Status, UserBook, WeekStat, WorkHit,
 } from '../types'
 
 function ok<T>(r: { data: T | null; error: { message: string; code?: string } | null }): T {
@@ -144,7 +144,7 @@ export async function saveSynopsis(workId: string, text: string): Promise<string
   return ok(await supabase.rpc('set_work_synopsis', { p_work: workId, p_text: text })) as string | null
 }
 
-export async function updateBook(id: string, patch: Partial<Pick<UserBook, 'status' | 'page' | 'rating' | 'total_pages' | 'custom_cover_url' | 'genres' | 'spine_color' | 'shelves'>>) {
+export async function updateBook(id: string, patch: Partial<Pick<UserBook, 'status' | 'page' | 'rating' | 'total_pages' | 'custom_cover_url' | 'genres' | 'spine_color' | 'spine_width' | 'shelves'>>) {
   return ok(await supabase.from('user_books').update(patch).eq('id', id).select(BOOK_SELECT).single()) as UserBook
 }
 
@@ -323,6 +323,19 @@ export async function chooseSeat(circleId: string, seat: number | null): Promise
 export async function weekStatsOf(circleId: string): Promise<WeekStat[]> {
   const r = await supabase.rpc('circle_week_stats', { p_circle: circleId, p_week: weekId() })
   return ok(r) as WeekStat[]
+}
+
+/** Fil d'événements du cercle. Avant la migration du 14/12 (fonction absente), on retombe sur l'ancien fil (livres tranchés). */
+export async function circleEvents(circleId: string): Promise<CircleEvent[]> {
+  const r = await supabase.rpc('circle_events', { p_circle: circleId, p_limit: 60 })
+  if (r.error?.code === 'PGRST202') {
+    return (await circleFeed(circleId)).map((f) => ({
+      id: 'c:' + f.user_book_id, kind: f.status === 'fini' ? 'fini' : 'abandon', user_id: f.user_id, display_name: f.display_name,
+      user_book_id: f.user_book_id, work_title: f.work_title, at: f.closed_at, n: null, minutes: null, with_circle: false,
+      cheer_count: f.cheer_count, cheered_by_me: f.cheered_by_me,
+    }))
+  }
+  return (ok(r) as (CircleEvent & { cheer_count: number | string })[]).map((x) => ({ ...x, cheer_count: Number(x.cheer_count) }))
 }
 
 export async function circleFeed(circleId: string): Promise<FeedItem[]> {

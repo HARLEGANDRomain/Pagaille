@@ -44,6 +44,8 @@ export interface UserBook {
   spine_color?: string | null
   /** Étagères personnalisées où le livre est rangé (identifiants « c-… »). */
   shelves?: string[]
+  /** Épaisseur de la tranche en px (12–90) ; absente : automatique, d'après le nombre de pages. */
+  spine_width?: number | null
   work: Work
   edition: Edition | null
 }
@@ -63,7 +65,11 @@ export interface Profile {
 }
 
 /** Une étagère de la bibliothèque : de statut (cours, lire, fini, aside) ou personnalisée (« c-… »). */
-export interface ShelfDef { id: string; name?: string; shown?: boolean }
+export interface ShelfDef {
+  id: string; name?: string; shown?: boolean
+  /** Ordre choisi des livres sur cette étagère (ids d'exemplaire) ; les livres absents de la liste suivent. */
+  order?: string[]
+}
 
 /** Lecture commune planifiée dans un cercle. */
 export interface CirclePlan {
@@ -120,6 +126,24 @@ export interface WeekStat {
   pages: number
   minutes: number
   days: number
+}
+
+/** Un événement du fil « Ce qui s'est passé » (fonction `circle_events`). */
+export type EventKind = 'ajout' | 'debut' | 'fini' | 'abandon' | 'lecture' | 'serie' | 'missions'
+export interface CircleEvent {
+  id: string
+  kind: EventKind
+  user_id: string
+  display_name: string
+  user_book_id: string | null
+  work_title: string | null
+  at: string
+  /** pages (lecture) ou semaines (série) */
+  n: number | null
+  minutes: number | null
+  with_circle: boolean
+  cheer_count: number
+  cheered_by_me: boolean
 }
 
 export interface FeedItem {

@@ -123,7 +123,12 @@ export function Cover({ title, author, url, onClick }: { title: string; author: 
 }
 
 /** Épaisseur d'une tranche en pixels : elle suit le nombre de pages. */
-export const spineWidth = (b: Pick<UserBook, 'total_pages' | 'edition'>) => Math.round(clamp(22 + (b.total_pages ?? b.edition?.pages ?? 260) / 24, 24, 60))
+/** Épaisseur automatique : d'après le nombre de pages (24 à 60 px). */
+export const autoSpineWidth = (b: Pick<UserBook, 'total_pages' | 'edition'>) => Math.round(clamp(22 + (b.total_pages ?? b.edition?.pages ?? 260) / 24, 24, 60))
+export const SPINE_MIN = 12, SPINE_MAX = 90
+/** Épaisseur affichée : celle choisie dans la fiche, sinon l'automatique. */
+export const spineWidth = (b: Pick<UserBook, 'total_pages' | 'edition' | 'spine_width'>) =>
+  typeof b.spine_width === 'number' && b.spine_width >= SPINE_MIN ? Math.min(SPINE_MAX, Math.round(b.spine_width)) : autoSpineWidth(b)
 
 export function Spine({ b, pct, perch = true, onClick }: { b: UserBook; pct: number; perch?: boolean; onClick?: () => void }) {
   const h = hash(b.work.title)
@@ -132,7 +137,7 @@ export function Spine({ b, pct, perch = true, onClick }: { b: UserBook; pct: num
   const ht = 150 + ((h >>> 4) % 58)
   return (
     <button
-      className={`spine${w < 30 ? ' thin' : ''}`}
+      className={`spine${w < 30 ? ' thin' : ''}${w < 18 ? ' xthin' : ''}`}
       style={{ ['--c' as string]: c, ['--f' as string]: f, ['--w' as string]: w + 'px', ['--h' as string]: ht + 'px', ['--band' as string]: 1 + ((h >>> 9) % 4) + 'px' }}
       data-id={b.id}
       data-perch={perch ? `tranche:${b.id}` : undefined}

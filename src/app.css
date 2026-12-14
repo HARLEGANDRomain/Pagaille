@@ -313,3 +313,66 @@ input[type="color"]{width:44px;height:34px;padding:2px;border:1.5px solid var(--
 .plan.now{border-color:var(--ink);background:color-mix(in srgb,var(--mark) 22%,transparent)}
 .plan .kicker,.plan-line.now b{font:700 .72rem/1 inherit;text-transform:uppercase;letter-spacing:.06em}
 .plan .btn[aria-pressed="true"]{background:var(--mark);color:var(--mark-ink);border-color:var(--mark-ink)}
+
+/* 14/12 : le pourcentage se détache du nombre de pages (« 566, 50 % » se lisait « 566,50 % ») */
+.pct-chip{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent,#3d5afe) 14%,transparent);color:inherit;font-weight:600;white-space:nowrap}
+
+/* 14/12 : fil d'événements du cercle, avec le temps écoulé à droite */
+.member.event{align-items:center}
+.member.event > p{flex:1;min-width:0}
+.ev-side{display:flex;align-items:center;gap:8px;margin-left:auto;flex-shrink:0}
+.ev-time{font-size:.76rem;opacity:.62;white-space:nowrap;font-variant-numeric:tabular-nums}
+
+/* 14/12 : tranches très fines (épaisseur choisie) et repère de dépose dans une étagère */
+.spine.xthin .spine-t{display:none}
+.spine.ins-before::before,.spine.ins-after::after{content:"";position:absolute;top:-6px;bottom:-6px;width:3px;border-radius:2px;background:var(--accent,#3d5afe);box-shadow:0 0 0 2px var(--paper,#fff);pointer-events:none;right:auto;height:auto;opacity:1}
+.spine.ins-before::before{left:-5px}
+.spine.ins-after::after{right:-5px}
+
+/* 14/12 : page d'un livre. Partie utile en haut ; apparence repliable en bas. */
+.book-page{max-width:1080px}
+.book-page .back{margin-bottom:14px}
+.book-hero{display:grid;grid-template-columns:150px minmax(0,1fr);gap:24px;align-items:start;margin-bottom:28px}
+.book-hero h1{line-height:1.1;overflow-wrap:anywhere}
+.book-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:start}
+.book-grid .field textarea{min-height:120px}
+.look{margin-top:32px;padding:0}
+.look > summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-radius:var(--r)}
+.look > summary::-webkit-details-marker{display:none}
+.look > summary::before{content:"";width:9px;height:9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;flex:none;margin-right:4px}
+.look[open] > summary::before{transform:rotate(45deg)}
+.look > summary > span:first-of-type{flex:1}
+.look > summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.look-mini{display:flex;align-items:flex-end;height:44px;overflow:hidden}
+.look-mini .spine{--h:44px !important;pointer-events:none;padding:0}
+.look-mini .spine-t{display:none}
+.look[open] .look-mini{visibility:hidden}
+.look-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px;padding:4px 20px 20px}
+.thickness input[type=range]{flex:1;min-width:140px;accent-color:var(--ink)}
+.book-foot{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+@media (max-width:860px){
+  .book-hero{grid-template-columns:96px minmax(0,1fr);gap:16px}
+  .book-grid,.look-body{grid-template-columns:minmax(0,1fr)}
+  .spine-color{grid-template-columns:minmax(0,1fr)}
+  .spine-preview{justify-content:center}
+}
+
+/* 14/12 : bouton flottant de la boutique (remplace le lien du rail et la pastille d'Aujourd'hui) */
+.shop-fab{position:fixed;right:20px;bottom:24px;z-index:30;display:flex;align-items:center;gap:8px;height:48px;padding:0 18px 0 14px;border-radius:999px;border:1.5px solid var(--mark-ink);background:var(--mark);color:var(--mark-ink);text-decoration:none;font-weight:800;box-shadow:0 8px 24px -8px rgba(10,15,40,.55);transition:transform .15s}
+.shop-fab:hover{transform:translateY(-2px)}
+.shop-fab:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.shop-fab-label{font-weight:600}
+.shop-fab.stacked{bottom:92px}
+.shop-fab.docked{right:360px}
+@media (min-width:1500px){.shop-fab.docked{right:400px}}
+@media (max-width:860px){
+  .shop-fab{right:14px;bottom:86px;height:44px;padding:0 14px 0 12px}
+  .shop-fab.stacked{bottom:148px}
+  .shop-fab-label{display:none}
+}
+.rail-foot p.wallet{margin:0 -10px}
+.look-body > section + section,.book-grid section + section{margin-top:0}
+.look-body{align-items:start}
+/* Place sous le dernier contenu pour le bouton boutique (et la bulle) */
+main{padding-bottom:150px}
+@media (max-width:860px){main{padding-bottom:210px}}

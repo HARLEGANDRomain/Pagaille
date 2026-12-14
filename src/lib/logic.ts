@@ -105,12 +105,12 @@ export interface Mission {
 }
 
 export const MISSIONS: Mission[] = [
-  { id: 'min', label: 'Cumule 45 minutes de lecture', goal: 45, reward: 40, val: (s) => s.min },
-  { id: 'pages', label: 'Avance de 40 pages', goal: 40, reward: 40, val: (s) => s.pages },
-  { id: 'team', label: 'Lis une fois avec ton cercle', goal: 1, reward: 50, val: (s) => s.team },
-  { id: 'add', label: 'Ajoute un livre à ta pile à lire', goal: 1, reward: 20, val: (s) => s.add },
-  { id: 'close', label: 'Tranche un livre : termine-le ou abandonne-le', goal: 1, reward: 50, val: (s) => s.close },
-  { id: 'note', label: 'Écris une note sur un livre', goal: 1, reward: 30, val: (s) => s.note },
+  { id: 'min', label: 'Cumule 45 minutes de lecture', goal: 45, reward: 20, val: (s) => s.min },
+  { id: 'pages', label: 'Avance de 40 pages', goal: 40, reward: 20, val: (s) => s.pages },
+  { id: 'team', label: 'Lis une fois avec ton cercle', goal: 1, reward: 25, val: (s) => s.team },
+  { id: 'add', label: 'Ajoute un livre à ta pile à lire', goal: 1, reward: 10, val: (s) => s.add },
+  { id: 'close', label: 'Tranche un livre : termine-le ou abandonne-le', goal: 1, reward: 25, val: (s) => s.close },
+  { id: 'note', label: 'Écris une note sur un livre', goal: 1, reward: 15, val: (s) => s.note },
 ]
 
 /** Trois missions qui tournent chaque lundi, les mêmes pour tout le monde la même semaine. */
@@ -119,10 +119,10 @@ export function weekMissions(d: Date = new Date()): Mission[] {
   return [0, 2, 3].map((o) => MISSIONS[(n + o) % 6])
 }
 
-export const DAYS_MISSION = { id: 'days', reward: 60 }
+export const DAYS_MISSION = { id: 'days', reward: 30 }
 
 /** Mission finale : validée quand toutes les autres missions de la semaine sont atteintes (récupérées ou non). */
-export const FINAL_MISSION = { id: 'final', reward: 100 }
+export const FINAL_MISSION = { id: 'final', reward: 50 }
 
 export function finalProgress(ws: WeekStats, daysGoal: number, now: Date = new Date()): { done: number; total: number } {
   const ms = weekMissions(now)
@@ -159,12 +159,12 @@ export function weekStats({ sessions, books, noteDates }: WeekInput, now: Date =
 
 /** Paliers de la série : un bonus ponctuel quand la série atteint ce nombre de semaines d'affilée. */
 export const STREAK_STEPS: { weeks: number; reward: number }[] = [
-  { weeks: 2, reward: 50 },
-  { weeks: 4, reward: 100 },
-  { weeks: 8, reward: 200 },
-  { weeks: 12, reward: 300 },
-  { weeks: 26, reward: 500 },
-  { weeks: 52, reward: 1000 },
+  { weeks: 2, reward: 25 },
+  { weeks: 4, reward: 50 },
+  { weeks: 8, reward: 100 },
+  { weeks: 12, reward: 150 },
+  { weeks: 26, reward: 250 },
+  { weeks: 52, reward: 500 },
 ]
 
 export interface Streak {
@@ -228,7 +228,9 @@ export function streakOf(sessions: Pick<SessionRow, 'day'>[], daysGoal: number, 
 export const weeksRow = (sessions: Pick<SessionRow, 'day'>[], daysGoal: number, now: Date = new Date()) =>
   streakOf(sessions, daysGoal, now).row
 
-export const MIN_DAILY_REWARD = 10
+export const MIN_DAILY_REWARD = 5
+/** Livre terminé / abandonné (une fois par livre). Tous les gains ont été divisés par 2 le 14/12/2026 : on en gagnait trop. */
+export const CLOSE_REWARD = { fini: 15, abandon: 5 } as const
 
 export interface Badge { name: string; how: string; got: boolean }
 export function badges(books: Pick<UserBook, 'status'>[], sessions: Pick<SessionRow, 'pages_read' | 'circle_id'>[], row: number): Badge[] {
@@ -270,3 +272,46 @@ export function fmtMinutes(m: number): string {
 
 /** Choix proposés pour le rituel quotidien : petits par défaut, jusqu'à 2 h pour qui veut. */
 export const RITUAL_CHOICES = [5, 10, 15, 20, 30, 45, 60, 90, 120]
+
+/* ---------- fil du cercle ---------- */
+
+/** Temps écoulé, court : « à l'instant », « 5 min », « 2 h », « 1 jour », « 30 jours », « 1 mois », « 2 ans ».
+    Jusqu'à 30 jours on compte en jours (« 30 jours » plutôt que « 1 mois » à J+30), au-delà en mois. */
+export function timeAgo(at: string | Date, now: Date = new Date()): string {
+  const s = Math.max(0, (now.getTime() - new Date(at).getTime()) / 1000)
+  if (s < 60) return 'à l’instant'
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60)
+  if (h < 24) return `${h} h`
+  const d = Math.floor(h / 24)
+  if (d <= 30) return plural(d, 'jour')
+  const mo = Math.floor(d / 30.44)
+  if (mo < 12) return `${Math.max(1, mo)} mois`
+  return plural(Math.floor(d / 365.25), 'an')
+}
+
+/** Date complète pour l'info-bulle : « lundi 14 décembre à 21 h 05 ». */
+export function fullDate(at: string | Date): string {
+  const d = new Date(at)
+  return `${d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })} à ${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** Regroupe les ajouts d'une même personne faits en rafale (moins de 2 h d'écart) : « a ajouté 5 livres ».
+    Les événements arrivent du plus récent au plus ancien. */
+export function groupEvents<T extends { kind: string; user_id: string; at: string; work_title: string | null }>(list: T[], gapMs = 2 * 3600e3): (T & { titles?: string[] })[] {
+  const out: (T & { titles?: string[] })[] = []
+  let lastAt = 0 // date du dernier ajout fondu dans le groupe en cours
+  for (const e of list) {
+    const prev = out[out.length - 1]
+    const t = new Date(e.at).getTime()
+    if (prev && e.kind === 'ajout' && prev.kind === 'ajout' && prev.user_id === e.user_id && lastAt - t < gapMs) {
+      prev.titles = [...(prev.titles ?? [prev.work_title ?? '']), e.work_title ?? '']
+      lastAt = t
+      continue
+    }
+    out.push({ ...e })
+    lastAt = t
+  }
+  return out
+}

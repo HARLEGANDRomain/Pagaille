@@ -76,7 +76,7 @@ export default function ShelfManager({ onClose }: { onClose: () => void }) {
   }
 
   async function save() {
-    const clean = draft.map((d) => (isStatusShelf(d.id) ? { id: d.id, shown: d.shown !== false } : { id: d.id, name: (d.name ?? '').trim() || 'Sans nom', shown: d.shown !== false }))
+    const clean = draft.map((d) => ({ ...(isStatusShelf(d.id) ? { id: d.id, shown: d.shown !== false } : { id: d.id, name: (d.name ?? '').trim() || 'Sans nom', shown: d.shown !== false }), ...(d.order?.length ? { order: d.order } : {}) }))
     setBusy(true); setError('')
     try {
       await st.patchProfile({ shelf_layout: clean })

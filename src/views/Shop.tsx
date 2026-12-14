@@ -113,15 +113,20 @@ function ObjCard({ it }: { it: Item }) {
   )
 }
 
-/** Aperçu d'une ambiance : fixe, animé au survol (souris) ou au toucher. Un seul joue à la fois. */
+/** Aperçu d'une ambiance : fixe, animé au survol (souris) ou au toucher. Un seul joue à la fois.
+    Corrigé le 14/12 : au doigt, il fallait toucher deux fois. Le toucher donnait le focus (qui lançait l'aperçu)
+    puis le clic qui suit l'arrêtait aussitôt. Le focus ne lance plus l'aperçu qu'au clavier (:focus-visible),
+    et le type de pointeur est lu au pointerdown (certains navigateurs mobiles marquent le clic comme « mouse »). */
 function ScenePlay({ id, playing, onPlay }: { id: string; playing: boolean; onPlay: (on: boolean) => void }) {
+  const kind = useRef('')
   return (
     <button
       type="button" className="swatch-scene" aria-pressed={playing} aria-label={playing ? 'Arrêter l’aperçu' : 'Animer l’aperçu'}
+      onPointerDown={(e) => { kind.current = e.pointerType }}
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') onPlay(true) }}
       onPointerLeave={(e) => { if (e.pointerType === 'mouse') onPlay(false) }}
-      onClick={(e) => { if ((e.nativeEvent as PointerEvent).pointerType !== 'mouse') onPlay(!playing) }}
-      onFocus={() => onPlay(true)} onBlur={() => onPlay(false)}
+      onClick={() => { const k = kind.current; kind.current = ''; if (k !== 'mouse') onPlay(!playing) }}
+      onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) onPlay(true) }} onBlur={() => onPlay(false)}
     >
       <ScenePreview kind={id} playing={playing} />
     </button>

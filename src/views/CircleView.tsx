@@ -5,13 +5,71 @@ import ChatPanel from '../components/ChatPanel'
 import Room, { SEATS } from '../components/Room'
 import { useReaders } from '../lib/presence'
 import { equippedItem } from '../lib/cosmetics'
-import { booksOn, labelOf, visibleLayout } from '../lib/shelves'
+import { booksOn, labelOf, orderOn, visibleLayout } from '../lib/shelves'
 import { Shelf } from './Library'
 import Plans from '../components/Plans'
 import { Avatar, Bar, Err, Modal, DlgHead, Skeleton, useToast } from '../lib/ui'
 import { useStore } from '../lib/store'
-import { dayIdx, pct, plural, STATUS_LABEL, totalOf } from '../lib/logic'
-import type { Circle, FeedItem, Member, ShelfDef, UserBook, WeekStat } from '../types'
+import { dayIdx, fmtMinutes, fullDate, groupEvents, pct, plural, STATUS_LABEL, timeAgo, totalOf } from '../lib/logic'
+import type { Circle, CircleEvent, FeedItem, Member, ShelfDef, UserBook, WeekStat } from '../types'
+
+/* ---------- fil « Ce qui s'est passé » ---------- */
+type Ev = CircleEvent & { titles?: string[] }
+const T = ({ t }: { t: string | null }) => (t ? <i className="bk">{t}</i> : null)
+
+/** La phrase d'un événement, à la 3e personne ou au « tu ». */
+function EventText({ e, me }: { e: Ev; me: boolean }) {
+  const v = (il: string, tu: string) => (me ? tu : il)
+  switch (e.kind) {
+    case 'ajout': {
+      const ts = e.titles?.filter(Boolean) ?? []
+      if (ts.length > 1) {
+        const shown = ts.slice(0, 3)
+        return <>{v('a ajouté', 'as ajouté')} {ts.length} livres : {shown.map((t, i) => <span key={i}>{i ? ', ' : ''}<T t={t} /></span>)}{ts.length > 3 ? ` et ${ts.length - 3} autre${ts.length > 4 ? 's' : ''}` : ''}</>
+      }
+      return <>{v('a ajouté', 'as ajouté')} <T t={e.work_title} /> à {v('sa', 'ta')} bibliothèque</>
+    }
+    case 'debut': return <>{v('a commencé', 'as commencé')} <T t={e.work_title} /></>
+    case 'fini': return <>{v('a terminé', 'as terminé')} <T t={e.work_title} /></>
+    case 'abandon': return <>{v('a laissé de côté', 'as laissé de côté')} <T t={e.work_title} /></>
+    case 'lecture': {
+      const what = e.n ? plural(e.n, 'page') : e.minutes ? fmtMinutes(e.minutes) : 'un moment'
+      return <>{v('a lu', 'as lu')} {what}{e.work_title ? <> de <T t={e.work_title} /></> : ''}{e.n && e.minutes ? ` en ${fmtMinutes(e.minutes)}` : ''}{e.with_circle ? ' avec le cercle' : ''}</>
+    }
+    case 'serie': return <>{v('tient', 'tiens')} sa lecture depuis <b>{plural(e.n ?? 0, 'semaine')}</b> d’affilée</>
+    case 'missions': return <>{v('a validé', 'as validé')} toutes {v('ses', 'tes')} missions de la semaine</>
+    default: return null
+  }
+}
+
+const FEED_STEP = 12
+
+function EventFeed({ events, nameOf, uid, onCheer }: { events: CircleEvent[]; nameOf: (id: string) => Member | undefined; uid: string; onCheer: (e: CircleEvent) => void }) {
+  const [n, setN] = useState(FEED_STEP)
+  const [, tick] = useState(0)
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 60e3); return () => clearInterval(t) }, []) // « 5 min » reste juste
+  const list = groupEvents(events)
+  if (!list.length) return <p className="empty">Rien pour l’instant. Les livres ajoutés, les lectures et les livres terminés apparaîtront ici.</p>
+  return (
+    <>
+      {list.slice(0, n).map((e) => {
+        const me = e.user_id === uid, m = nameOf(e.user_id)
+        const cheerable = (e.kind === 'fini' || e.kind === 'abandon') && !!e.user_book_id
+        return (
+          <div className={`member event ev-${e.kind}`} key={e.id}>
+            <Avatar name={e.display_name} color={m?.avatar_color} url={m?.avatar_url} me={me} />
+            <p className="small"><b>{me ? 'Tu' : e.display_name}</b> <EventText e={e} me={me} /></p>
+            <span className="ev-side">
+              <time className="ev-time" dateTime={e.at} title={fullDate(e.at)}>{timeAgo(e.at)}</time>
+              {cheerable && <button className="cheer" aria-pressed={e.cheered_by_me} onClick={() => onCheer(e)} aria-label={`Bravo, ${e.cheer_count} pour l’instant`}>Bravo{e.cheer_count ? ` · ${e.cheer_count}` : ''}</button>}
+            </span>
+          </div>
+        )
+      })}
+      {list.length > n && <div className="row" style={{ marginTop: 8 }}><button className="btn ghost sm" onClick={() => setN((x) => x + FEED_STEP)}>Voir plus ancien</button></div>}
+    </>
+  )
+}
 
 /* ---------- aucun cercle : créer ou rejoindre ---------- */
 function Start() {
@@ -73,7 +131,7 @@ function FriendLibrary({ m, onClose }: { m: Member; onClose: () => void }) {
       .then(([b, l]) => { setBooks(b); setLook(l) })
       .catch((e) => setError(explain(e)))
   }, [m.user_id])
-  const shelves = books && look ? visibleLayout(look.shelf_layout).map((d) => ({ d, bs: booksOn(d, books) })).filter(({ bs }) => bs.length) : []
+  const shelves = books && look ? visibleLayout(look.shelf_layout).map((d) => ({ d, bs: orderOn(d, booksOn(d, books)) })).filter(({ bs }) => bs.length) : []
   const shown = new Set(shelves.flatMap(({ bs }) => bs.map((b) => b.id)))
   const wood = equippedItem(look?.equipped, 'shelf').vars ?? {}
   return (
@@ -89,7 +147,7 @@ function FriendLibrary({ m, onClose }: { m: Member; onClose: () => void }) {
             <button className="x" onClick={() => setSel(null)} aria-label="Fermer la fiche">×</button>
           </div>
           <span className="muted small">{sel.work.author}</span>
-          <span className="small">{STATUS_LABEL[sel.status]}{sel.status === 'cours' && totalOf(sel) ? `, ${pct(sel)} %` : ''}{sel.rating ? ` · ${'★'.repeat(sel.rating)}` : ''}</span>
+          <span className="small">{STATUS_LABEL[sel.status]}{sel.status === 'cours' && totalOf(sel) ? ` · ${pct(sel)} % du livre` : ''}{sel.rating ? ` · ${'★'.repeat(sel.rating)}` : ''}</span>
         </div>
       )}
       {shown.size > 0 && (
@@ -133,6 +191,7 @@ function CircleDetail({ circle, onStart }: { circle: Circle; onStart: (c: Circle
   const [members, setMembers] = useState<Member[]>([])
   const [stats, setStats] = useState<WeekStat[]>([])
   const [feed, setFeed] = useState<FeedItem[]>([])
+  const [events, setEvents] = useState<CircleEvent[]>([])
   const [error, setError] = useState('')
   const [friend, setFriend] = useState<Member | null>(null)
   const [loaded, setLoaded] = useState(false)
@@ -142,17 +201,20 @@ function CircleDetail({ circle, onStart }: { circle: Circle; onStart: (c: Circle
 
   const loadAll = useCallback(async () => {
     try {
-      const [m, s, f] = await Promise.all([api.listMembers(circle.id), api.weekStatsOf(circle.id), api.circleFeed(circle.id)])
-      setMembers(m); setStats(s); setFeed(f); setError('')
+      const [m, s, f, ev] = await Promise.all([api.listMembers(circle.id), api.weekStatsOf(circle.id), api.circleFeed(circle.id), api.circleEvents(circle.id)])
+      setMembers(m); setStats(s); setFeed(f); setEvents(ev); setError('')
     } catch (e) { setError(explain(e)) } finally { setLoaded(true) }
   }, [circle.id])
 
   useEffect(() => { void loadAll() }, [loadAll])
 
-  async function cheer(f: FeedItem) {
-    const on = !f.cheered_by_me
-    setFeed((l) => l.map((x) => (x.user_book_id === f.user_book_id ? { ...x, cheered_by_me: on, cheer_count: x.cheer_count + (on ? 1 : -1) } : x)))
-    try { await api.setCheer(st.uid, f.user_book_id, on) }
+  async function cheer(e: CircleEvent) {
+    const id = e.user_book_id
+    if (!id) return
+    const on = !e.cheered_by_me, d = on ? 1 : -1
+    setEvents((l) => l.map((x) => (x.user_book_id === id ? { ...x, cheered_by_me: on, cheer_count: x.cheer_count + d } : x)))
+    setFeed((l) => l.map((x) => (x.user_book_id === id ? { ...x, cheered_by_me: on, cheer_count: x.cheer_count + d } : x)))
+    try { await api.setCheer(st.uid, id, on) }
     catch (err) { toast(explain(err)); void loadAll() }
   }
 
@@ -225,15 +287,8 @@ function CircleDetail({ circle, onStart }: { circle: Circle; onStart: (c: Circle
 
           <section>
             <h2>Ce qui s’est passé</h2>
-            <p className="muted small" style={{ margin: '4px 0 8px' }}>Livres terminés ou abandonnés par les membres qui partagent leur bibliothèque. Ils rejoignent l’étagère de la pièce (penchés s’ils ont été abandonnés).</p>
-            {!feed.length && <p className="empty">Rien pour l’instant. Le premier livre tranché apparaîtra ici.</p>}
-            {feed.map((f) => (
-              <div className="member" key={f.user_book_id}>
-                <Avatar name={f.display_name} color={nameOf(f.user_id)?.avatar_color} url={nameOf(f.user_id)?.avatar_url} me={f.user_id === st.uid} />
-                <p className="small"><b>{f.user_id === st.uid ? 'Toi' : f.display_name}</b> {f.status === 'fini' ? 'a terminé' : 'a abandonné'} <i className="bk">{f.work_title}</i></p>
-                <button className="cheer" aria-pressed={f.cheered_by_me} onClick={() => cheer(f)} aria-label={`Bravo, ${f.cheer_count} pour l’instant`}>Bravo{f.cheer_count ? ` · ${f.cheer_count}` : ''}</button>
-              </div>
-            ))}
+            <p className="muted small" style={{ margin: '4px 0 8px' }}>Ajouts, lectures, livres terminés ou laissés de côté, séries tenues. Les livres n’apparaissent que pour les membres qui partagent leur bibliothèque.</p>
+            <EventFeed events={events} nameOf={nameOf} uid={st.uid} onCheer={(e) => void cheer(e)} />
           </section>
         </div>
 

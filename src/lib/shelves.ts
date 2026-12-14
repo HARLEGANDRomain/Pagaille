@@ -26,7 +26,8 @@ export function layoutOf(saved: ShelfDef[] | null | undefined): ShelfDef[] {
     if (!d?.id || seen.has(d.id)) continue
     if (!isStatusShelf(d.id) && !d.id.startsWith('c-')) continue
     seen.add(d.id)
-    out.push({ id: d.id, name: isStatusShelf(d.id) ? undefined : (d.name ?? '').slice(0, 40) || 'Sans nom', shown: d.shown !== false })
+    const order = Array.isArray(d.order) ? d.order.filter((x): x is string => typeof x === 'string').slice(0, MAX_ORDER) : null
+    out.push({ id: d.id, name: isStatusShelf(d.id) ? undefined : (d.name ?? '').slice(0, 40) || 'Sans nom', shown: d.shown !== false, ...(order?.length ? { order } : {}) })
   }
   for (const s of STATUS_SHELVES) if (!seen.has(s.id)) out.push({ id: s.id, shown: true })
   return out
@@ -39,6 +40,24 @@ export const shelfKeyOf = (s: Status) => (s === 'pause' || s === 'abandon' ? 'as
 export function booksOn(d: ShelfDef, books: UserBook[]): UserBook[] {
   const st = STATUS_SHELVES.find((s) => s.id === d.id)
   return st ? books.filter((b) => st.statuses.includes(b.status)) : books.filter((b) => b.shelves?.includes(d.id))
+}
+
+/* ---------- ordre des livres sur une étagère ---------- */
+export const MAX_ORDER = 500
+
+/** Les livres dans l'ordre choisi pour l'étagère ; ceux qui n'y figurent pas suivent, dans l'ordre reçu. */
+export function orderOn<T extends { id: string }>(d: ShelfDef, books: T[]): T[] {
+  if (!d.order?.length) return books
+  const pos = new Map(d.order.map((id, i) => [id, i]))
+  return [...books].sort((a, b) => (pos.get(a.id) ?? 1e9) - (pos.get(b.id) ?? 1e9)) // tri stable : le reste garde son ordre
+}
+
+/** Pose le livre `id` à la place `index` (comptée sans lui) parmi les livres affichés de l'étagère, et renvoie la disposition à enregistrer.
+    On n'enregistre que les livres présents sur l'étagère : la liste ne grossit pas avec les livres partis. */
+export function placeIn(layout: ShelfDef[], shelfId: string, shownIds: string[], id: string, index: number): ShelfDef[] {
+  const ids = shownIds.filter((x) => x !== id)
+  ids.splice(Math.max(0, Math.min(ids.length, index)), 0, id)
+  return layout.map((d) => (d.id === shelfId ? { ...d, order: ids.slice(0, MAX_ORDER) } : d))
 }
 
 /** Ce qu'un ami voit : les étagères montrées, et un livre seulement s'il est sur l'une d'elles. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   applyPage, badges, escapeLike, hash, iso, monday, nextMark, noteUnlocked, norm, pct, pileCm, reached,
   spineColors, weekDates, weekId, weekMissions, weekStats, weeksRow, streakOf, finalProgress, STREAK_STEPS,
-  readingDay,
+  readingDay, timeAgo, groupEvents, MISSIONS, DAYS_MISSION, FINAL_MISSION, MIN_DAILY_REWARD, CLOSE_REWARD,
 } from './logic'
 
 const d = (s: string) => new Date(s + 'T12:00:00')
@@ -210,5 +210,34 @@ describe('jour d’une lecture', () => {
     expect(readingDay(start)).toBe('2026-11-26')
     expect(readingDay(start.getTime())).toBe('2026-11-26')
     expect(readingDay(new Date(2026, 10, 27, 0, 20))).toBe('2026-11-27') // sans heure de départ : le jour de l'enregistrement
+  })
+})
+
+describe('fil du cercle', () => {
+  const now = new Date('2026-12-14T12:00:00Z')
+  const back = (ms: number) => new Date(now.getTime() - ms).toISOString()
+  it('temps écoulé : minutes, heures, jours, mois, ans', () => {
+    expect(timeAgo(back(20e3), now)).toBe('à l’instant')
+    expect(timeAgo(back(5 * 60e3), now)).toBe('5 min')
+    expect(timeAgo(back(2 * 3600e3), now)).toBe('2 h')
+    expect(timeAgo(back(26 * 3600e3), now)).toBe('1 jour')
+    expect(timeAgo(back(30 * 864e5), now)).toBe('30 jours')
+    expect(timeAgo(back(32 * 864e5), now)).toBe('1 mois')
+    expect(timeAgo(back(200 * 864e5), now)).toBe('6 mois')
+    expect(timeAgo(back(800 * 864e5), now)).toBe('2 ans')
+    expect(timeAgo(back(-5000), now)).toBe('à l’instant') // horloge de l'appareil en avance
+  })
+  it('regroupe les ajouts en rafale d’une même personne, pas ceux des autres', () => {
+    const e = (kind: string, user_id: string, h: number, work_title: string) => ({ kind, user_id, at: back(h * 3600e3), work_title })
+    const g = groupEvents([e('ajout', 'a', 0, 'A'), e('ajout', 'a', 1, 'B'), e('ajout', 'a', 2.5, 'C'), e('ajout', 'b', 3, 'D'), e('ajout', 'a', 9, 'E'), e('fini', 'a', 9.5, 'F'), e('ajout', 'a', 10, 'G')])
+    expect(g.map((x) => x.titles ?? x.work_title)).toEqual([['A', 'B', 'C'], 'D', 'E', 'F', 'G'])
+  })
+})
+
+describe('gains de signets (divisés par 2 le 14/12/2026)', () => {
+  it('montants', () => {
+    expect(MISSIONS.map((m) => m.reward)).toEqual([20, 20, 25, 10, 25, 15])
+    expect([DAYS_MISSION.reward, FINAL_MISSION.reward, MIN_DAILY_REWARD, CLOSE_REWARD.fini, CLOSE_REWARD.abandon]).toEqual([30, 50, 5, 15, 5])
+    expect(STREAK_STEPS.map((s) => s.reward)).toEqual([25, 50, 100, 150, 250, 500])
   })
 })

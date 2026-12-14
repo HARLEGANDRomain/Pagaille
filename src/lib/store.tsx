@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import * as api from './api'
-import { badges as computeBadges, MIN_DAILY_REWARD, iso, reached, pileCm, weekStats, streakOf, type Streak, type WeekStats, readingDay } from './logic'
+import { badges as computeBadges, MIN_DAILY_REWARD, CLOSE_REWARD, iso, reached, pileCm, weekStats, streakOf, type Streak, type WeekStats, readingDay } from './logic'
 import { applyCosmetics } from './cosmetics'
 import { bestStreakReward } from './trinkets/variants'
 import { drop, enqueue, isNetworkError, pending as pendingOf } from './offline'
@@ -133,7 +133,7 @@ export function StoreProvider({ session, children }: { session: Session; childre
     const updated = await api.updateBook(b.id, { status: st })
     setBook(updated)
     if ((st === 'fini' || st === 'abandon') && b.status !== st) {
-      await pay(api.closeKey(b.id, st), st === 'fini' ? 30 : 10).catch(() => false)
+      await pay(api.closeKey(b.id, st), CLOSE_REWARD[st]).catch(() => false)
     }
     const next = books.map((x) => (x.id === b.id ? updated : x))
     const m1 = reached(pileCm(next))
@@ -149,9 +149,13 @@ export function StoreProvider({ session, children }: { session: Session; childre
     catch (e) { setBook(b); throw e }
   }, [setBook])
 
+  // Tout de suite à l'écran (ordre des livres au glisser-déposer…), annulé si la base refuse.
   const patchProfile = useCallback(async (p: Partial<Omit<Profile, 'id'>>) => {
-    await api.updateProfile(uid, p)
-    setProfile((x) => (x ? { ...x, ...p } : x))
+    const keys = Object.keys(p) as (keyof typeof p)[]
+    let before: Partial<Profile> = {}
+    setProfile((x) => { if (!x) return x; before = Object.fromEntries(keys.map((k) => [k, x[k]])); return { ...x, ...p } })
+    try { await api.updateProfile(uid, p) }
+    catch (e) { setProfile((x) => (x ? { ...x, ...before } : x)); throw e }
   }, [uid])
 
   const signOut = useCallback(async () => { await supabase.auth.signOut() }, [])
@@ -193,7 +197,7 @@ export function StoreProvider({ session, children }: { session: Session; childre
       const m0 = reached(pileCm(books))
       const res = await api.logSession(uid, book, { minutes: input.minutes, page: input.page, circleId: input.circleId, day })
       const ritual = await payRitual(day, before, res.minutes, profile?.daily_minutes ?? 10)
-      if (res.finished) await pay(api.closeKey(book.id, 'fini'), 30).catch(() => false)
+      if (res.finished) await pay(api.closeKey(book.id, 'fini'), CLOSE_REWARD.fini).catch(() => false)
       const m1 = reached(pileCm(books.map((b) => (b.id === book.id ? res.book : b))))
       setBook(res.book)
       void reload()
@@ -225,7 +229,7 @@ export function StoreProvider({ session, children }: { session: Session; childre
           const res = await api.logSession(uid, book, { minutes: p.minutes, page: p.page, circleId: p.circleId, day: p.day })
           drop(uid, p.id); sent++
           await payRitual(p.day, before, res.minutes, profile?.daily_minutes ?? 10)
-          if (res.finished) await pay(api.closeKey(book.id, 'fini'), 30).catch(() => false)
+          if (res.finished) await pay(api.closeKey(book.id, 'fini'), CLOSE_REWARD.fini).catch(() => false)
           current = current.map((b) => (b.id === book.id ? res.book : b))
           ss = [...ss, { id: p.id, user_book_id: book.id, day: p.day, minutes: res.minutes, pages_read: res.gained, circle_id: p.circleId, created_at: new Date().toISOString() }]
         } catch (e) {
@@ -296,4 +300,4 @@ export function StoreProvider({ session, children }: { session: Session; childre
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
-export { MIN_DAILY_REWARD }
+export { MIN_DAILY_REWARD, CLOSE_REWARD }
