@@ -126,6 +126,9 @@ async function purge() {
       }
     } catch (e) { out.errors.push(`${u.user_id.slice(0, 8)}: ${String(e)}`) }
   }
+  // Signalements traités et avis lus : gardés 1 an.
+  const { error: cleanErr } = await db.rpc('cleanup_moderation')
+  if (cleanErr) out.errors.push(`moderation: ${cleanErr.message}`)
   return out
 }
 

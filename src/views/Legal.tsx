@@ -55,7 +55,7 @@ function Mentions() {
         <p>Les titres, couvertures et textes de présentation des livres restent la propriété de leurs auteurs et éditeurs. Le reste du site (textes, dessins, code) est la propriété de l’éditeur.</p>
       </Sec>
       <Sec title="Signaler un contenu">
-        <p>Pour signaler un contenu que vous jugez illicite (message, photo, nom de cercle…), écrivez à <Mail /> en indiquant où il se trouve, pourquoi il vous semble illicite, et vos coordonnées. Voir aussi l’article « Signalement et modération » des <a href="#cgu">conditions d’utilisation</a>.</p>
+        <p>Dans l’appli, utilisez le bouton « Signaler » à côté du contenu. Sinon (ou sans compte), écrivez à <Mail /> en indiquant où se trouve le contenu, pourquoi il vous semble illicite, et vos coordonnées. Point de contact unique, y compris pour les autorités : <Mail /> (français ou anglais). Voir aussi l’article « Signalement et modération » des <a href="#cgu">conditions d’utilisation</a>.</p>
       </Sec>
     </>
   )
@@ -72,6 +72,7 @@ function Confidentialite() {
           <li><b>Lecture</b> : vos livres, leur statut, votre page, vos notes et avis, vos étagères, vos sessions de lecture (date, durée, pages), vos notes personnelles, vos goûts et objectifs.</li>
           <li><b>Jeu</b> : signets gagnés et dépensés, objets et ambiances achetés, missions et séries.</li>
           <li><b>Cercles</b> : cercles rejoints, place choisie dans la pièce, messages envoyés, lectures prévues, « bravos » donnés.</li>
+          <li><b>Signalements</b> : si vous signalez un contenu, le motif, vos précisions et une copie du contenu signalé ; si votre contenu est signalé, les mêmes éléments et la décision prise.</li>
           <li><b>Présence</b> : pendant que le chrono de lecture tourne, les membres de vos cercles voient que vous lisez en ce moment. Cette information n’est pas conservée.</li>
           <li><b>Données techniques</b> : adresse IP et informations de connexion, conservées quelques jours dans les journaux techniques des hébergeurs pour la sécurité et le bon fonctionnement.</li>
         </ul>
@@ -108,6 +109,7 @@ function Confidentialite() {
         <ul>
           <li>Vos données de compte et de lecture : tant que votre compte existe. Un compte sans connexion pendant <b>2 ans</b> est supprimé, après un e-mail d’avertissement envoyé un mois avant.</li>
           <li>À la suppression du compte, toutes vos données sont effacées, y compris vos photos et vos messages dans les cercles. Les cercles continuent pour leurs autres membres (le plus ancien en prend la charge si besoin) ; un cercle resté vide est supprimé.</li>
+          <li>Signalements et avis de modération : 1 an après la décision.</li>
           <li>Journaux techniques : quelques jours.</li>
           <li>Les résultats de recherche de livres sont gardés en cache quelques semaines, sans lien avec votre compte.</li>
         </ul>
@@ -161,8 +163,9 @@ function Cgu() {
       </Sec>
 
       <Sec title="5. Signalement et modération">
-        <p>Tout contenu illicite peut être signalé à <Mail />, avec l’endroit où il se trouve, les raisons du signalement et vos coordonnées. Chaque signalement reçoit un accusé de réception et une réponse.</p>
-        <p>L’éditeur peut retirer un contenu contraire à ces conditions ou à la loi, et suspendre ou supprimer un compte en cas de manquement grave ou répété. La personne concernée est informée de la décision et de ses raisons, et peut la contester en écrivant à la même adresse.</p>
+        <p>Un message, un profil (prénom, photo), un nom de cercle ou le mot d’une lecture prévue peut être signalé avec le bouton <b>« Signaler »</b> placé à côté, en indiquant le motif. Tout autre contenu, ou une demande venant d’une personne sans compte, peut être signalé à <Mail />, en précisant où il se trouve, pourquoi il pose problème, et vos coordonnées. Chaque signalement reçoit un accusé de réception.</p>
+        <p>Les signalements sont examinés par l’éditeur, une personne, sans décision automatisée. La personne signalée ne sait pas qui l’a signalée. L’éditeur peut retirer un contenu contraire à ces conditions ou à la loi (un message est supprimé ; un prénom, une photo ou un nom de cercle est remplacé), et suspendre un compte en cas de manquement grave ou répété.</p>
+        <p>La personne concernée reçoit un avis motivé : le contenu en cause, la décision, le motif, la règle appliquée et la façon de la contester (en écrivant à <Mail />). La personne qui a signalé est informée de la suite donnée. Un compte suspendu reçoit cet avis par e-mail.</p>
       </Sec>
 
       <Sec title="6. Signets et boutique">

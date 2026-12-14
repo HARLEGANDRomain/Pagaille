@@ -15,6 +15,9 @@ import ChatPanel from './components/ChatPanel'
 import BookPage from './views/BookPage'
 import { legalOf, LegalView, type LegalPage } from './views/Legal'
 import TermsGate from './components/TermsGate'
+import Notices from './components/Notices'
+import Moderation from './views/Moderation'
+import { modList } from './lib/moderation'
 import Scene from './components/Scene'
 import Desk from './components/Desk'
 import { initDesk } from './lib/trinkets/desk'
@@ -30,11 +33,11 @@ const ROUTES = {
 } as const
 // La boutique n'a pas sa place dans la barre (5 onglets tiennent sur un téléphone) : on y va par le bouton flottant (14/12).
 // « livre/<id> » : la page d'un livre.
-type Route = keyof typeof ROUTES | 'boutique' | 'livre'
+type Route = keyof typeof ROUTES | 'boutique' | 'livre' | 'moderation'
 const readRoute = (): Route => {
   const h = location.hash.slice(1)
   if (h.startsWith('livre/') && h.length > 6) return 'livre'
-  return h in ROUTES || h === 'boutique' ? (h as Route) : 'aujourdhui'
+  return h in ROUTES || h === 'boutique' || h === 'moderation' ? (h as Route) : 'aujourdhui'
 }
 const readBookId = () => (location.hash.startsWith('#livre/') ? decodeURIComponent(location.hash.slice(7)) : null)
 
@@ -139,7 +142,15 @@ function useOnline() {
   return on
 }
 
-function Shell() {
+/** Éditeur : nombre de signalements à traiter, rappelé en haut de l'appli. */
+function ModBanner({ route }: { route: Route }) {
+  const [n, setN] = useState(0)
+  useEffect(() => { modList().then((d) => setN(d.open.length)).catch(() => {}) }, [route])
+  if (!n || route === 'moderation') return null
+  return <div className="banner" role="status"><span>{n} signalement{n > 1 ? 's' : ''} à traiter.</span><a className="btn sm" href="#moderation">Modération</a></div>
+}
+
+function Shell({ admin = false }: { admin?: boolean }) {
   const st = useStore()
   const route = useRoute()
   const online = useOnline()
@@ -198,6 +209,7 @@ function Shell() {
           </div>
         </aside>
         <main>
+          {admin && <ModBanner route={route} />}
           {st.error && <div className="banner" role="alert"><span>{st.error}</span><button className="btn sm" onClick={() => void st.reload()}>Réessayer</button></div>}
           {route === 'aujourdhui' && <Today onAdd={() => setAdd({})} onOpen={openBook} onStart={(b, team) => start(b, team ? st.circles[0] ?? null : null)} />}
           {route === 'bibliotheque' && <Library onAdd={() => setAdd({})} onOpen={openBook} />}
@@ -205,6 +217,7 @@ function Shell() {
           {route === 'cercle' && <CircleView onStart={(c) => start(null, c)} />}
           {route === 'profil' && <Profile />}
           {route === 'boutique' && <Shop />}
+          {route === 'moderation' && (admin ? <Moderation /> : <p className="muted">Cette page est réservée à l’éditeur.</p>)}
           {bookId && <BookPage key={bookId} id={bookId} onBack={back} onRead={(b) => start(b)} />}
         </main>
         {docked && <ChatDock />}
@@ -214,6 +227,7 @@ function Shell() {
       {add && <AddBook initial={add.initial} onClose={() => setAdd(null)} />}
       {scene && <Scene book={scene.book} circle={scene.circle} onClose={() => setScene(null)} />}
       {!scene && <Desk route={route} />}
+      {!scene && <Notices />}
     </>
   )
 }
@@ -224,7 +238,7 @@ export default function App() {
   if (!ready) return <div className="auth"><p className="muted" role="status">Chargement…</p></div>
   return (
     <ToastProvider>
-      {session ? <StoreProvider key={session.user.id} session={session}><ChatProvider><Shell /></ChatProvider></StoreProvider> : <Login />}
+      {session ? <StoreProvider key={session.user.id} session={session}><ChatProvider><Shell admin={session.user.app_metadata?.is_admin === true} /></ChatProvider></StoreProvider> : <Login />}
       {session && !legal && <TermsGate session={session} />}
       {legal && <LegalView page={legal} />}
     </ToastProvider>

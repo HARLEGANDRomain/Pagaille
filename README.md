@@ -49,6 +49,17 @@ Pour que l'adresse IP des lecteurs ne parte pas chez Google ou Internet Archive 
   Edge Functions, personne n'est prévenu, donc personne n'est supprimé. Secret de la tâche : `pagaille_cron_secret` dans Vault.
 - Nouveau compte : bibliothèque **privée par défaut** (`profiles.share_library` = false), choix proposé à l'accueil.
 
+## Signalement et modération (DSA)
+- Bouton **« Signaler »** sur les messages, le profil d'un membre (dans sa bibliothèque), le nom d'un cercle (si on n'en est pas propriétaire)
+  et le mot d'une lecture prévue : RPC `report_content` (vérifie qu'on voit le contenu et qu'il n'est pas le sien, copie du contenu,
+  20 signalements / 24 h au plus). Table `reports`.
+- **Éditeur** : compte avec `app_metadata.is_admin = true` (posé à la main dans la base, jamais modifiable par l'utilisateur).
+  Page `#moderation` + bandeau « N signalements à traiter ». Fonction `moderation` (sans vérification JWT de la passerelle,
+  jeton + rôle vérifiés dans la fonction) : retirer / garder avec un motif écrit, suspension possible.
+- Chaque décision envoie des avis dans l'appli (`moderation_notices`) : exposé des motifs à l'auteur, suite donnée au signaleur.
+  Un compte suspendu ne peut plus ouvrir l'appli : un e-mail pré-rempli s'ouvre pour lui envoyer les motifs.
+- Signalements traités et avis lus supprimés après 1 an (tâche quotidienne, `cleanup_moderation()`).
+
 ## Garder la base éveillée
 L'offre gratuite de Supabase met le projet en pause après 7 jours sans activité. Le workflow `.github/workflows/keepalive.yml` appelle la fonction `ping()` tous les 3 jours.
 GitHub suspend les tâches planifiées d'un dépôt sans aucun commit pendant 60 jours : relance-la depuis l'onglet Actions si ça arrive.

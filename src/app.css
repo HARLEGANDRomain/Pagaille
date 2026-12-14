@@ -397,3 +397,13 @@ main{padding-bottom:150px}
 .btn.danger{border-color:#B5423A;color:#B5423A}
 .btn.danger:not(:disabled):hover{background:#B5423A;color:#fff}
 .linklike{border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+.msg:has(.msg-report){grid-template-columns:auto minmax(0,1fr) auto}
+.msg-report{align-self:center;border:0;background:none;color:var(--ink-2);opacity:.35;padding:6px;border-radius:999px;line-height:0;cursor:pointer}
+.msg:hover .msg-report,.msg-report:focus-visible{opacity:1}
+@media (hover:none){.msg-report{opacity:.6}}
+.chatbox.dark .msg-report{color:#EEF1FA}
+.report-reasons{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}
+.consent input[type=radio]{flex:none;margin-top:3px;width:18px;height:18px}
+.notice-body p{margin:0;white-space:pre-line}
+.mod-report blockquote{margin:0;padding:8px 12px;border-left:3px solid var(--line);background:var(--paper);white-space:pre-wrap;word-break:break-word}
+.mod-done{border-top:1px solid var(--line);padding-top:8px}

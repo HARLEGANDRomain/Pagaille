@@ -32,6 +32,11 @@ const db: Record<string, Row[]> = {
     { id: 'e2', work_id: 'w2', pages: 235, format: 'poche', publisher: 'Folio', cover_url: null, isbn13: null },
     { id: 'e3', work_id: 'w3', pages: 200, format: 'broche', publisher: 'New Riders', cover_url: null, isbn13: null },
   ],
+  // Modération : localStorage['mock.notice'] = '1' pour un avis non lu à l'ouverture.
+  reports: [],
+  moderation_notices: globalThis.localStorage?.getItem('mock.notice') === '1'
+    ? [{ id: 'n1', user_id: ME, role: 'author', title: 'Un de tes contenus a été retiré', body: 'Le 14 décembre 2026, ton message « test » a été supprimé.\n\nMotif : spam.', created_at: new Date().toISOString(), read_at: null }]
+    : [],
   user_books: [], private_notes: [], reading_sessions: [], signet_ledger: [], cheers: [], trinket_variants: [], circle_plans: [], circle_plan_rsvps: [],
   circles: [{ id: 'c1', name: 'Les Lents Lecteurs', invite_code: 'K7M2QX9A', weekly_goal_pages: 250, created_by: 'u-ines' }],
   circle_members: [
@@ -134,8 +139,10 @@ class Q {
 }
 
 const listeners: ((r: Row) => void)[] = []
+const deleteListeners: ((r: Row) => void)[] = [] // suppressions de messages (modération)
 // CGU : acceptées d'office (les anciens parcours n'ont pas à les cocher) ; localStorage['mock.terms'] = '0' pour voir la demande d'accord.
-const user: any = { id: ME, email: 'romain@exemple.fr', user_metadata: globalThis.localStorage?.getItem('mock.terms') === '0' ? {} : { terms_version: TERMS_VERSION } }
+const user: any = { id: ME, email: 'romain@exemple.fr', user_metadata: globalThis.localStorage?.getItem('mock.terms') === '0' ? {} : { terms_version: TERMS_VERSION },
+  app_metadata: globalThis.localStorage?.getItem('mock.admin') === '1' ? { is_admin: true } : {} } // éditeur : localStorage['mock.admin'] = '1'
 let session: any = { user, access_token: 'mock' }
 let authCb: ((e: string, s: any) => void) | null = null
 
@@ -145,6 +152,14 @@ const presenceMe = new Map<string, Row>(), presenceSubs: (() => void)[] = []
 export const supabase = {
   from: (t: string) => new Q(t),
   rpc: async (fn: string, a: Row) => {
+    if (fn === 'report_content') {
+      if (!['haine', 'sexuel', 'violence', 'vie_privee', 'droit_auteur', 'spam', 'autre'].includes(a.p_reason)) return { data: null, error: err('motif_inconnu') }
+      const own = a.p_kind === 'message' ? db.circle_messages.find((m) => String(m.id) === a.p_target)?.user_id === ME : a.p_target === ME
+      if (own) return { data: null, error: err('pas_le_tien') }
+      const r = { id: uid(), reporter_id: ME, kind: a.p_kind, target_id: a.p_target, reason: a.p_reason, details: a.p_details, status: 'open', created_at: new Date().toISOString(), snapshot: {} }
+      db.reports.push(r); localStorage.setItem('mock.lastReport', JSON.stringify(r)); return { data: r.id, error: null }
+    }
+    if (fn === 'mark_notice_read') { const n = db.moderation_notices.find((x) => x.id === a.p_notice); if (n) n.read_at = new Date().toISOString(); return { data: null, error: null } }
     if (fn === 'create_circle') { const c = { id: uid(), name: a.p_name, invite_code: 'ABCD2345', weekly_goal_pages: 250, created_by: ME }; db.circles.push(c); db.circle_members.push({ circle_id: c.id, user_id: ME, role: 'owner' }); return { data: c, error: null } }
     if (fn === 'join_circle') { const c = db.circles.find((x) => x.invite_code === String(a.p_code).toUpperCase()); return c ? { data: c, error: null } : { data: null, error: err('code_invalide') } }
     if (fn === 'rotate_invite') { return { data: 'NEWCODE9', error: null } }
@@ -239,6 +254,7 @@ export const supabase = {
     const ch: any = {
       on: (t: string, cfg: any, cb: (p: any) => void) => {
         if (cfg?.table === 'circle_messages' && cfg.event === 'INSERT') listeners.push((r) => cb({ new: r }))
+        if (cfg?.table === 'circle_messages' && cfg.event === 'DELETE') deleteListeners.push((r) => cb({ old: r }))
         if (t === 'presence') { syncs.push(() => cb({})); presenceSubs.push(fire) }
         return ch
       },
@@ -258,7 +274,14 @@ export const supabase = {
   removeChannel: async () => {},
   functions: {
     // Recherche hors ligne : deux notices au format de la fonction serveur.
-    invoke: async (name: string, { body }: { body: Row }) => name === 'account'
+    invoke: async (name: string, { body }: { body: Row }) => name === 'moderation'
+      ? body.action === 'list'
+        ? { data: { open: db.reports.filter((r) => r.status === 'open').map((r) => ({ ...r, target_user: 'u-ines', snapshot: { body: db.circle_messages.find((m) => String(m.id) === r.target_id)?.body ?? '', circle: 'Les Lents Lecteurs' }, current: db.circle_messages.find((m) => String(m.id) === r.target_id)?.body ?? null })), done: db.reports.filter((r) => r.status !== 'open'), people: { 'u-ines': { name: 'Inès', email: 'ines@exemple.fr', banned: false }, [ME]: { name: 'Romain', email: 'romain@exemple.fr', banned: false } } }, error: null }
+        : (() => { const r = db.reports.find((x) => x.id === body.report)!; r.status = body.decision === 'remove' ? 'removed' : 'kept'; r.decision_reason = body.reason; r.handled_at = new Date().toISOString()
+            if (body.decision === 'remove') { db.circle_messages = db.circle_messages.filter((m) => String(m.id) !== r.target_id); deleteListeners.forEach((f) => f({ id: Number(r.target_id) })) }
+            db.moderation_notices.push({ id: uid(), user_id: ME, role: 'reporter', title: 'Suite donnée à ton signalement', body: String(body.reason), created_at: new Date().toISOString(), read_at: null })
+            return { data: { ok: true, closed: 1, suspended: false, mail: null }, error: null } })()
+      : name === 'account'
       ? body.action === 'export'
         ? { data: { format: 'Pagaille, copie des données personnelles', account: { id: ME, email: user.email }, profile: db.profiles.find((p) => p.id === ME), books: db.user_books.filter((b) => b.user_id === ME) }, error: null }
         : body.action === 'delete' && body.confirm === 'SUPPRIMER'

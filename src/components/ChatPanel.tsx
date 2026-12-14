@@ -3,6 +3,7 @@ import { explain } from '../lib/supabase'
 import { useChat } from '../lib/chat'
 import { useStore } from '../lib/store'
 import { Avatar, useToast } from '../lib/ui'
+import ReportButton from './Report'
 
 const time = (s: string) => new Date(s).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 const dayLabel = (s: string) => {
@@ -78,6 +79,7 @@ export default function ChatPanel({ circleId, tall = false, dark = false, autoFo
                   {m.body}
                   <span className="me-msg-time"> {time(m.created_at)}</span>
                 </p>
+                {!mine && <ReportButton kind="message" target={String(m.id)} what={`le message de ${who?.display_name ?? 'un membre'}`} className="msg-report" icon />}
               </div>
             </div>
           )

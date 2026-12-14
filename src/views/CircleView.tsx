@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import * as api from '../lib/api'
 import { explain } from '../lib/supabase'
 import ChatPanel from '../components/ChatPanel'
+import ReportButton from '../components/Report'
 import Room, { SEATS } from '../components/Room'
 import { useReaders } from '../lib/presence'
 import { equippedItem } from '../lib/cosmetics'
@@ -137,6 +138,7 @@ function FriendLibrary({ m, onClose }: { m: Member; onClose: () => void }) {
   return (
     <Modal drawer onClose={onClose} title={`Bibliothèque de ${m.display_name}`}>
       <DlgHead title={m.display_name} sub={books ? plural(shown.size, 'livre') : ''} onClose={onClose} />
+      <div className="row" style={{ justifyContent: 'flex-end', marginTop: -6 }}><ReportButton kind="profile" target={m.user_id} what={`le profil de ${m.display_name} (prénom, photo)`} label="Signaler ce profil" /></div>
       <Err>{error}</Err>
       {!books && !error && <Skeleton h={160} />}
       {books && !shown.size && <p className="muted">{m.display_name} n’a pas encore ajouté de livre, ou ne partage pas sa bibliothèque.</p>}
@@ -316,7 +318,7 @@ function CircleDetail({ circle, onStart }: { circle: Circle; onStart: (c: Circle
               {owner && <button className="btn ghost sm" onClick={rotate}>Changer le code</button>}
             </div>
             <p className="muted small">Toute personne qui a ce code peut rejoindre le cercle. Change-le si tu l’as partagé trop largement.</p>
-            <div><button className="btn ghost sm" onClick={leave}>Quitter le cercle</button></div>
+            <div className="row"><button className="btn ghost sm" onClick={leave}>Quitter le cercle</button>{!owner && <ReportButton kind="circle" target={circle.id} what={`le nom du cercle « ${circle.name} »`} label="Signaler le nom du cercle" />}</div>
           </section>
         </div>
       </div>

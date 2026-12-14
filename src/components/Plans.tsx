@@ -5,6 +5,7 @@ import * as api from '../lib/api'
 import { explain } from '../lib/supabase'
 import { iso } from '../lib/logic'
 import { Avatar, Err, useToast } from '../lib/ui'
+import ReportButton from './Report'
 import { useStore } from '../lib/store'
 import type { Circle, CirclePlan, Member } from '../types'
 
@@ -153,6 +154,7 @@ export default function Plans({ circle, members, onStart }: { circle: Circle; me
               <button className="btn sm" aria-pressed={me} onClick={() => void going(p, !me)}>{me ? 'Je viens ✓' : 'Je viens'}</button>
               <button className="btn ghost sm" onClick={() => addToCalendar(p)}>Ajouter à mon agenda</button>
               {(p.created_by === st.uid || owner) && <button className="btn ghost sm" onClick={() => void cancel(p)}>Annuler</button>}
+              {p.note && p.created_by !== st.uid && <ReportButton kind="plan" target={p.id} what={`le mot de ${by?.display_name ?? 'un membre'} : « ${p.note} »`} />}
             </div>
           </div>
         )
