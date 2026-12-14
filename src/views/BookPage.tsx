@@ -86,6 +86,16 @@ function SpineThickness({ b, live, onLive, onPick }: { b: UserBook; live: number
 }
 const LOOK_KEY = 'pagaille.bookpage.look'
 
+/** « Retour » avec une vraie icône (pas un caractère flèche), au trait comme les icônes de la barre. */
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button className="btn ghost sm back" onClick={onClick}>
+      <svg className="ico" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+      Retour
+    </button>
+  )
+}
+
 /* Page d'un livre. En haut, ce qui sert : avancement, lecture, statut, résumé, note, étagères.
    En bas, repliable : l'apparence (couverture, couleur et épaisseur de la tranche). Ouvert ou fermé, c'est retenu sur l'appareil. */
 export default function BookPage({ id, onBack, onRead }: { id: string; onBack: () => void; onRead: (b: UserBook) => void }) {
@@ -133,7 +143,7 @@ export default function BookPage({ id, onBack, onRead }: { id: string; onBack: (
   if (!b) {
     return (
       <div className="book-page">
-        <button className="btn ghost sm back" onClick={onBack}>← Retour</button>
+        <BackButton onClick={onBack} />
         <div className="panel stack" style={{ marginTop: 16 }}><h2>Livre introuvable</h2><p className="muted">Il a peut-être été retiré de ta bibliothèque.</p></div>
       </div>
     )
@@ -229,7 +239,7 @@ export default function BookPage({ id, onBack, onRead }: { id: string; onBack: (
 
   return (
     <div className="book-page">
-      <button className="btn ghost sm back" onClick={onBack}>← Retour</button>
+      <BackButton onClick={onBack} />
 
       <header className="book-hero">
         <div className="stack" style={{ gap: 6 }}>

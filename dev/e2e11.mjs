@@ -104,7 +104,7 @@ await click(/^Choisie$/); await click(/^Automatique/); await sleep(400)
 ok(await db((id) => window.__mockdb.user_books.find((b) => b.id === id).spine_width == null, first), 'Épaisseur : retour en automatique')
 await page.evaluate(() => { const i = document.querySelector('.thickness input[type=number]'); i.focus() })
 await page.keyboard.down('Control'); await page.keyboard.press('a'); await page.keyboard.up('Control'); await page.keyboard.type('14'); await page.keyboard.press('Enter'); await sleep(400)
-await click(/← Retour/); await sleep(600)
+await click(/^Retour$/); await sleep(600)
 ok(await page.evaluate(() => location.hash === '#bibliotheque'), 'Fiche : « Retour » ramène à la bibliothèque')
 ok(await page.evaluate((id) => { const s = document.querySelector(`.shelf .spine[data-id="${id}"]`); return s.getBoundingClientRect().width === 14 && s.classList.contains('xthin') }, first), 'Épaisseur : tranche de 14 px dans la bibliothèque, titre masqué')
 // Lien direct
