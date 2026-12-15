@@ -1,3 +1,4 @@
+import { itemById } from '../src/lib/cosmetics'
 import { VARIANTS, bestStreakReward } from '../src/lib/trinkets/variants'
 import { TERMS_VERSION } from '../src/views/Legal'
 /* Faux Supabase en mémoire, utilisé UNIQUEMENT pour les essais d'interface hors ligne (MOCK=1).
@@ -13,7 +14,7 @@ const ME = 'u-me'
 const db: Record<string, Row[]> = {
   profiles: [
     { id: ME, display_name: 'Romain', avatar_color: '#1D3F6E', avatar_url: null, tastes: ['Science-fiction', 'Art et design'], daily_minutes: 10, days_goal: 4, share_library: true, equipped: { shelf: 'shelf-chene', obj: 'obj-rien', scene: 'scene-pluie', acc: 'acc-jaune' } },
-    { id: 'u-ines', display_name: 'Inès', avatar_color: '#7A2333', tastes: [], daily_minutes: 10, days_goal: 4, share_library: true, equipped: { shelf: 'shelf-noir' },
+    { id: 'u-ines', display_name: 'Inès', avatar_color: '#7A2333', tastes: [], daily_minutes: 10, days_goal: 4, share_library: true, equipped: { shelf: 'shelf-noir', acc: 'acc-menthe', mpforme: 'mpforme-vague', mpmotif: 'mpmotif-rayures' },
       // Inès cache ses « Terminés » et montre son étagère « Saga » en premier.
       shelf_layout: [{ id: 'c-saga', name: 'Saga Game of Thrones', shown: true }, { id: 'cours', shown: true }, { id: 'lire', shown: true }, { id: 'fini', shown: false }, { id: 'aside', shown: true }] },
     { id: 'u-malo', display_name: 'Malo', avatar_color: '#1F4D45', tastes: [], daily_minutes: 10, days_goal: 4, share_library: true },
@@ -170,7 +171,7 @@ export const supabase = {
     }
     if (fn === 'buy_item') {
       const prices: Record<string, number> = { 'shelf-noyer': 120, 'obj-plante': 80, 'scene-etoiles': 150, 'acc-menthe': 100, 'obj-chat': 150 }
-      const bal = db.signet_ledger.reduce((x, r) => x + r.delta, 0), pr = prices[a.p_item] ?? 100
+      const bal = db.signet_ledger.reduce((x, r) => x + r.delta, 0), pr = prices[a.p_item] ?? itemById(a.p_item)?.price ?? 100
       if (bal < pr) return { data: null, error: err('Pas assez de signets') }
       let key = 'buy:' + a.p_item
       if (db.signet_ledger.some((r) => r.key === key)) { // même règle que la base : jusqu'à 3 exemplaires d'un objet

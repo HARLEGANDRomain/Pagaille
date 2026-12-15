@@ -339,7 +339,7 @@ export default function BookPage({ id, onBack, onRead }: { id: string; onBack: (
       <details ref={lookRef} className="look panel" open={lookOpen} onToggle={(e) => setLookOpen((e.currentTarget as HTMLDetailsElement).open)}>
         <summary>
           <span><b>Apparence</b> <span className="muted small">couverture, couleur et épaisseur de la tranche</span></span>
-          <span className="look-mini" aria-hidden="true"><Spine b={preview} pct={pct(b)} perch={false} /></span>
+          <span className="look-mini" aria-hidden="true"><Spine b={preview} h={44} pct={pct(b)} perch={false} /></span>
         </summary>
         <div className="look-body">
           <section className="stack" style={{ gap: 10 }}>
@@ -375,7 +375,7 @@ export default function BookPage({ id, onBack, onRead }: { id: string; onBack: (
           <section className="stack" style={{ gap: 10 }}>
             <h3>Tranche</h3>
             <div className="spine-color">
-              <div className="spine-preview" aria-hidden="true"><Spine b={preview} pct={pct(b)} perch={false} /></div>
+              <div className="spine-preview" aria-hidden="true"><Spine b={preview} h={140} pct={pct(b)} perch={false} /></div>
               <div className="stack" style={{ gap: 16, minWidth: 0 }}>
                 <SpineColor b={b} shown={liveColor ?? spineOf(b)[0]} onLive={setLiveColor} onPick={(c) => void setSpine(c)} />
                 <SpineThickness b={b} live={liveWidth} onLive={setLiveWidth} onPick={(w) => void setWidth(w)} />

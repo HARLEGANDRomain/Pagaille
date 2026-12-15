@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { explain } from '../lib/supabase'
 import { applyCosmetics, equippedItem, ITEMS, SLOTS, itemById, type Item } from '../lib/cosmetics'
+import MarkShop from '../components/MarkShop'
 import { ScenePreview } from '../components/Scene'
 import { Trinket, type TrinketHandle } from '../components/Trinket'
 import { desk, useDesk } from '../lib/trinkets/desk'
@@ -255,7 +256,8 @@ export default function Shop() {
       )}
 
       {SLOTS.map((s) => (
-        <section key={s.slot}>
+        <Fragment key={s.slot}>
+        <section>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <h2>{s.label}</h2>
             {s.slot === 'obj' && d.out.length > 0 && <button className="btn ghost sm" onClick={() => desk.regroup()}>Remettre tous sur la barre</button>}
@@ -296,6 +298,14 @@ export default function Shop() {
             })}
           </div>
         </section>
+        {s.slot === 'shelf' && (
+          <section id="marque-pages">
+            <h2>Marque-pages</h2>
+            <p className="muted small" style={{ margin: '4px 0 14px', maxWidth: '72ch' }}>Celui qui dépasse de tes livres en cours. Compose-le : chaque forme, couleur, motif et détail se combine avec les autres. Tes amis le voient dans ta bibliothèque.</p>
+            <MarkShop />
+          </section>
+        )}
+        </Fragment>
       ))}
       {big && itemById(big) && <SceneTry it={itemById(big)!} onClose={() => setBig(null)} />}
     </>

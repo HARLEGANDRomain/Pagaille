@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { clamp, coverPattern, hash, spineColors, STATUS_LABEL } from './logic'
 import { spineOf } from './shelves'
 import { ext } from './extimg'
+import { markGeo } from './bookmarks'
+import { Bookmark, MarkCtx } from '../components/Bookmark'
 import type { Status, UserBook } from '../types'
 
 /* ---------- notifications ---------- */
@@ -131,15 +133,18 @@ export const SPINE_MIN = 12, SPINE_MAX = 90
 export const spineWidth = (b: Pick<UserBook, 'total_pages' | 'edition' | 'spine_width'>) =>
   typeof b.spine_width === 'number' && b.spine_width >= SPINE_MIN ? Math.min(SPINE_MAX, Math.round(b.spine_width)) : autoSpineWidth(b)
 
-export function Spine({ b, pct, perch = true, onClick }: { b: UserBook; pct: number; perch?: boolean; onClick?: () => void }) {
+/** `h` : hauteur imposée (aperçus) ; sinon tirée du titre. Le marque-page se calcule sur ces mesures, pas en CSS. */
+export function Spine({ b, pct, perch = true, onClick, h: fixed }: { b: UserBook; pct: number; perch?: boolean; onClick?: () => void; h?: number }) {
   const h = hash(b.work.title)
   const [c, f] = spineOf(b)
   const w = spineWidth(b)
-  const ht = 150 + ((h >>> 4) % 58)
+  const ht = fixed ?? 150 + ((h >>> 4) % 58)
+  const look = useContext(MarkCtx)
+  const g = b.status === 'cours' ? markGeo(w, ht, pct, look.mpdetail) : null
   return (
     <button
       className={`spine${w < 30 ? ' thin' : ''}${w < 18 ? ' xthin' : ''}`}
-      style={{ ['--c' as string]: c, ['--f' as string]: f, ['--w' as string]: w + 'px', ['--h' as string]: ht + 'px', ['--band' as string]: 1 + ((h >>> 9) % 4) + 'px' }}
+      style={{ ['--c' as string]: c, ['--f' as string]: f, ['--w' as string]: w + 'px', ['--h' as string]: ht + 'px', ['--band' as string]: 1 + ((h >>> 9) % 4) + 'px', ...(g && g.reserve > 12 ? { ['--top' as string]: g.reserve + 'px' } : {}) }}
       data-id={b.id}
       data-perch={perch ? `tranche:${b.id}` : undefined}
       onClick={onClick}
@@ -147,7 +152,7 @@ export function Spine({ b, pct, perch = true, onClick }: { b: UserBook; pct: num
       aria-label={`${b.work.title}, ${b.work.author}, ${STATUS_LABEL[b.status]}${b.status === 'cours' ? ', ' + pct + ' %' : ''}`}
     >
       <span className="spine-t">{b.work.title}</span>
-      {b.status === 'cours' && <i className="ribbon" style={{ ['--p' as string]: pct }} />}
+      {g && <Bookmark className="ribbon" look={look} b={g.b} l={g.rise + g.hang} style={{ top: -g.rise, right: g.right }} />}
     </button>
   )
 }

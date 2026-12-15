@@ -89,12 +89,12 @@ section + section{margin-top:40px}
 .shelf{display:flex;align-items:flex-end;gap:3px;padding:14px 12px 0;min-height:120px;overflow-x:auto;border-bottom:11px solid var(--plank);box-shadow:0 3px 0 var(--plank-edge),0 14px 16px -12px rgba(10,15,40,.5);border-radius:0 0 3px 3px}
 .shelves{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:0 40px;align-items:end}
 .shelf-label{display:flex;flex-direction:column;gap:2px;margin:26px 0 2px}
-.spine{flex:none;width:var(--w);height:var(--h);background:var(--c);color:var(--f);border:0;border-radius:3px 3px 1px 1px;position:relative;padding:12px 0;display:flex;align-items:center;justify-content:center;box-shadow:inset -3px 0 0 rgba(0,0,0,.14),inset 2px 0 0 rgba(255,255,255,.12);transition:transform .16s}
+.spine{flex:none;width:var(--w);height:var(--h);background:var(--c);color:var(--f);border:0;border-radius:3px 3px 1px 1px;position:relative;padding:var(--top,12px) 0 12px;display:flex;align-items:center;justify-content:center;box-shadow:inset -3px 0 0 rgba(0,0,0,.14),inset 2px 0 0 rgba(255,255,255,.12);transition:transform .16s}
 .spine:hover,.spine:focus-visible{transform:translateY(-9px)}
 .spine::before{content:"";position:absolute;left:0;right:0;top:9px;height:var(--band,2px);background:currentColor;opacity:.45}
 .spine-t{writing-mode:vertical-rl;text-orientation:sideways;transform:rotate(180deg);font:600 .8rem/1 var(--book);max-height:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-bottom:8px}
 .spine.thin .spine-t{font-size:.7rem}
-.ribbon{position:absolute;top:-2px;right:4px;width:8px;height:calc(14px + var(--p)*.5px);background:var(--mark);outline:1.2px solid #161D3A;outline-offset:-1.2px;clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 5px),0 100%);transform:translateY(calc(-1*(8px + var(--p)*.12px)))}
+.ribbon{position:absolute;pointer-events:none}
 .shelf.aside .spine:last-child{transform:rotate(-8deg);transform-origin:bottom left;margin-left:14px}
 .shelf.aside .spine:last-child:hover{transform:rotate(-8deg) translateY(-6px)}
 .empty{color:var(--ink-2);padding:8px 4px 16px;align-self:center}

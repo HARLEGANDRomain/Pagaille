@@ -6,6 +6,8 @@ import ReportButton from '../components/Report'
 import Room, { SEATS } from '../components/Room'
 import { useReaders } from '../lib/presence'
 import { equippedItem } from '../lib/cosmetics'
+import { markLook } from '../lib/bookmarks'
+import { MarkCtx } from '../components/Bookmark'
 import { booksOn, labelOf, orderOn, visibleLayout } from '../lib/shelves'
 import { Shelf } from './Library'
 import Plans from '../components/Plans'
@@ -134,7 +136,8 @@ function FriendLibrary({ m, onClose }: { m: Member; onClose: () => void }) {
   }, [m.user_id])
   const shelves = books && look ? visibleLayout(look.shelf_layout).map((d) => ({ d, bs: orderOn(d, booksOn(d, books)) })).filter(({ bs }) => bs.length) : []
   const shown = new Set(shelves.flatMap(({ bs }) => bs.map((b) => b.id)))
-  const wood = equippedItem(look?.equipped, 'shelf').vars ?? {}
+  // Son bois, et ses marque-pages (la couleur d'origine suit SON surligneur, pas celui de la personne qui regarde).
+  const wood = { ...equippedItem(look?.equipped, 'shelf').vars, '--mk': equippedItem(look?.equipped, 'acc').vars!['--mark'] }
   return (
     <Modal drawer onClose={onClose} title={`Bibliothèque de ${m.display_name}`}>
       <DlgHead title={m.display_name} sub={books ? plural(shown.size, 'livre') : ''} onClose={onClose} />
@@ -153,14 +156,14 @@ function FriendLibrary({ m, onClose }: { m: Member; onClose: () => void }) {
         </div>
       )}
       {shown.size > 0 && (
-        <div className="friend-shelves" style={wood as React.CSSProperties}>
+        <MarkCtx.Provider value={markLook(look?.equipped)}><div className="friend-shelves" style={wood as React.CSSProperties}>
           {shelves.map(({ d, bs }) => (
             <div key={d.id}>
               <div className="shelf-label"><h3>{labelOf(d)} <span className="muted num" style={{ fontWeight: 400 }}>{bs.length}</span></h3></div>
               <Shelf k={d.id} books={bs} empty="Rien sur cette étagère." readOnly onSpine={setSel} />
             </div>
           ))}
-        </div>
+        </div></MarkCtx.Provider>
       )}
     </Modal>
   )

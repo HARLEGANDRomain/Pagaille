@@ -266,7 +266,7 @@ button.room-seat:hover .avatar,button.room-seat:focus-visible .avatar{transform:
 /* Couleur de tranche */
 .spine-color{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:end}
 .spine-preview{display:flex;align-items:flex-end;padding:8px 12px 0;border-bottom:8px solid var(--plank);box-shadow:0 2px 0 var(--plank-edge);border-radius:0 0 3px 3px;min-height:120px}
-.spine-preview .spine{--h:140px !important;pointer-events:none}
+.spine-preview .spine{pointer-events:none}
 .swatch{width:34px;height:34px;border-radius:6px;border:1.5px solid var(--line);font:600 .72rem/1 var(--book);padding:0}
 .swatch[aria-pressed="true"]{outline:2.5px solid var(--ink);outline-offset:2px}
 input[type="color"]{width:44px;height:34px;padding:2px;border:1.5px solid var(--line);border-radius:6px;background:var(--surface)}
@@ -343,8 +343,8 @@ input[type="color"]{width:44px;height:34px;padding:2px;border:1.5px solid var(--
 .look[open] > summary::before{transform:rotate(45deg)}
 .look > summary > span:first-of-type{flex:1}
 .look > summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-.look-mini{display:flex;align-items:flex-end;height:44px;overflow:hidden}
-.look-mini .spine{--h:44px !important;pointer-events:none;padding:0}
+.look-mini{display:flex;align-items:flex-end;height:44px}
+.look-mini .spine{pointer-events:none;padding:0}
 .look-mini .spine-t{display:none}
 .look[open] .look-mini{visibility:hidden}
 .look-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:28px;padding:4px 20px 20px}
@@ -355,6 +355,28 @@ input[type="color"]{width:44px;height:34px;padding:2px;border:1.5px solid var(--
   .book-grid,.look-body{grid-template-columns:minmax(0,1fr)}
   .spine-color{grid-template-columns:minmax(0,1fr)}
   .spine-preview{justify-content:center}
+}
+
+/* 15/12 : rayon des marque-pages */
+.mark-shop{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:24px;align-items:start}
+.mark-try{border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:14px}
+@media (min-height:700px){.mark-try{position:sticky;top:8px;z-index:2}}
+.mark-shelf{display:flex;align-items:flex-end;justify-content:center;gap:5px;padding:16px 10px 0;border-bottom:10px solid var(--plank);box-shadow:0 3px 0 var(--plank-edge);border-radius:4px 4px 2px 2px;background:var(--paper)}
+.mark-shelf .spine{pointer-events:none}
+.mark-foot{display:flex;flex-direction:column;gap:10px;min-height:76px}
+.mark-foot p{margin:0}
+.mark-opts{display:flex;flex-direction:column;gap:20px;min-width:0}
+.mark-opts h3{margin:0 0 8px}
+.mark-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.mark-opt{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 6px 10px;border:1.5px solid var(--line);border-radius:var(--r);background:var(--surface);color:var(--ink);font:inherit;font-size:.85rem;cursor:pointer}
+.mark-opt>svg{display:block;margin-bottom:34px}
+.mark-opt:hover{border-color:var(--ink-2)}
+.mark-opt[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px var(--mark)}
+.mark-opt:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@media (max-width:860px){
+  .mark-shop{grid-template-columns:minmax(0,1fr)}
+  .mark-try{padding:10px;gap:10px;box-shadow:0 8px 20px -12px rgba(10,15,40,.5)}
+  .mark-foot{min-height:66px}
 }
 
 /* 14/12 : bouton flottant de la boutique (remplace le lien du rail et la pastille d'Aujourd'hui) */

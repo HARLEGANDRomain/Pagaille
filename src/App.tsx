@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { StoreProvider, useAuth, useStore } from './lib/store'
 import { ChatProvider, useChat } from './lib/chat'
+import { MarkCtx } from './components/Bookmark'
+import { markLook } from './lib/bookmarks'
 import { DlgHead, Modal, ToastProvider } from './lib/ui'
 import Login from './views/Login'
 import Onboarding from './views/Onboarding'
@@ -160,6 +162,7 @@ function Shell({ admin = false }: { admin?: boolean }) {
   })
   const [add, setAdd] = useState<{ initial?: AddInitial } | null>(null)
   const wide = useWide(1400)
+  const mark = useMemo(() => markLook(st.profile.equipped), [st.profile.equipped])
   const phone = !useWide(861)
   // Page d'un livre : on retient l'onglet d'où l'on vient, pour le bouton « Retour » et l'onglet allumé dans la barre.
   const [from, setFrom] = useState<{ route: Route; inApp: boolean }>({ route: 'bibliotheque', inApp: false })
@@ -190,7 +193,7 @@ function Shell({ admin = false }: { admin?: boolean }) {
   const docked = wide && st.circles.length > 0 && route !== 'cercle'
 
   return (
-    <>
+    <MarkCtx.Provider value={mark}>
       {!online && <div className="offline" role="status">Hors ligne. Tes lectures sont gardées sur l’appareil et partiront au retour du réseau.</div>}
       <div className={`app${docked ? ' docked' : ''}`}>
         {/* Perchoir « nav » : la barre du bas sur téléphone, le pied du rail sur ordinateur (le haut du rail est le haut de l'écran). */}
@@ -228,7 +231,7 @@ function Shell({ admin = false }: { admin?: boolean }) {
       {scene && <Scene book={scene.book} circle={scene.circle} onClose={() => setScene(null)} />}
       {!scene && <Desk route={route} />}
       {!scene && <Notices />}
-    </>
+    </MarkCtx.Provider>
   )
 }
 

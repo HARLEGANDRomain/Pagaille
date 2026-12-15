@@ -21,6 +21,8 @@ export function explain(e: unknown): string {
   // Migration du 03/12 pas encore appliquée : colonne ou table inconnue.
   if (/shelf_layout|spine_color|'shelves'|circle_plan/.test(m) && /column|schema cache|relation|does not exist|PGRST20[45]/i.test(m + (err?.code ?? '')))
     return 'Cette fonction n’est pas encore installée sur le serveur : la mise à jour de la base est en attente.'
+  // Article présent dans l'appli mais pas encore dans la liste de prix de la base.
+  if (m.includes('Article inconnu')) return 'Cet article n’est pas encore en vente : la mise à jour de la base est en attente.'
   if (m.includes('Pas assez de signets') || m.includes('déjà cet article') || m.includes('pas encore acheté') || m.includes('exemplaires de cet objet') || m.includes('Variante')) return m.replace(/\.$/, '') + '.'
   if (err?.code === '23505') return 'Cet élément existe déjà.'
   if (m.includes('Failed to fetch') || m.includes('NetworkError')) return 'Pas de connexion. Réessaie dès que le réseau revient.'

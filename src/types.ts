@@ -82,7 +82,7 @@ export interface CirclePlan {
   going: string[]
 }
 
-export interface Equipped { shelf?: string; obj?: string; scene?: string; acc?: string }
+export interface Equipped { shelf?: string; obj?: string; scene?: string; acc?: string; mpforme?: string; mpcouleur?: string; mpmotif?: string; mpdetail?: string }
 
 export interface SessionRow {
   id: string

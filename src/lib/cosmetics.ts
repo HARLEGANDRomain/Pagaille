@@ -1,7 +1,7 @@
 /* La boutique : ce qu'on peut acheter avec ses signets. Les PRIX FONT FOI CÔTÉ BASE (fonction shop_price) :
    ceux d'ici ne servent qu'à l'affichage et doivent rester identiques. Chaque catégorie a un article gratuit, porté par défaut. */
 
-export type Slot = 'shelf' | 'obj' | 'scene' | 'acc'
+export type Slot = 'shelf' | 'obj' | 'scene' | 'acc' | 'mpforme' | 'mpcouleur' | 'mpmotif' | 'mpdetail'
 
 export interface Item {
   id: string
@@ -11,6 +11,8 @@ export interface Item {
   blurb: string
   /** Variables CSS appliquées à toute l'appli (étagères et couleur d'accent). */
   vars?: Record<string, string>
+  /** Couleur d'un marque-page ; `to` : reflet dégradé ; `dark` : contour et motif en clair. */
+  mark?: { fill: string; to?: string; dark?: boolean }
 }
 
 export const SLOTS: { slot: Slot; label: string; help: string }[] = [
@@ -43,9 +45,39 @@ export const ITEMS: Item[] = [
   { id: 'acc-corail', slot: 'acc', name: 'Corail', price: 100, blurb: 'Chaud, sans crier.', vars: { '--mark': '#FF9E80', '--mark-ink': '#161D3A' } },
   { id: 'acc-menthe', slot: 'acc', name: 'Menthe', price: 100, blurb: 'Frais et doux.', vars: { '--mark': '#7FE0B8', '--mark-ink': '#161D3A' } },
   { id: 'acc-lilas', slot: 'acc', name: 'Lilas', price: 100, blurb: 'Pour les lectures du soir.', vars: { '--mark': '#C7B5FF', '--mark-ink': '#161D3A' } },
+
+  /* Marque-pages : quatre réglages qui se combinent (rayon composé dans components/MarkShop.tsx, dessin dans components/Bookmark.tsx). */
+  { id: 'mpforme-ruban', slot: 'mpforme', name: 'Ruban', price: 0, blurb: 'La forme d’origine.' },
+  { id: 'mpforme-arrondi', slot: 'mpforme', name: 'Languette', price: 60, blurb: 'Le bout tout rond.' },
+  { id: 'mpforme-pointe', slot: 'mpforme', name: 'Fanion', price: 60, blurb: 'En pointe, comme un fanion.' },
+  { id: 'mpforme-dentele', slot: 'mpforme', name: 'Ticket', price: 80, blurb: 'Le bas dentelé d’un vieux ticket.' },
+  { id: 'mpforme-vague', slot: 'mpforme', name: 'Vague', price: 100, blurb: 'Un ruban qui ondule.' },
+  { id: 'mpforme-plume', slot: 'mpforme', name: 'Plume', price: 150, blurb: 'Une plume glissée entre deux pages.' },
+
+  { id: 'mpcouleur-surligneur', slot: 'mpcouleur', name: 'Surligneur', price: 0, blurb: 'Suit la couleur de ton surligneur.' },
+  { id: 'mpcouleur-cerise', slot: 'mpcouleur', name: 'Cerise', price: 60, blurb: 'Rouge franc.', mark: { fill: '#C8324A', dark: true } },
+  { id: 'mpcouleur-ocean', slot: 'mpcouleur', name: 'Océan', price: 60, blurb: 'Bleu profond.', mark: { fill: '#2468B4', dark: true } },
+  { id: 'mpcouleur-sapin', slot: 'mpcouleur', name: 'Sapin', price: 60, blurb: 'Vert forêt.', mark: { fill: '#23704F', dark: true } },
+  { id: 'mpcouleur-rose', slot: 'mpcouleur', name: 'Dragée', price: 60, blurb: 'Rose poudré.', mark: { fill: '#F5A9C4' } },
+  { id: 'mpcouleur-craie', slot: 'mpcouleur', name: 'Craie', price: 60, blurb: 'Presque blanc, se voit sur les tranches sombres.', mark: { fill: '#F7F3E8' } },
+  { id: 'mpcouleur-encre', slot: 'mpcouleur', name: 'Encre', price: 60, blurb: 'Le bleu nuit de l’appli.', mark: { fill: '#1B2347', dark: true } },
+  { id: 'mpcouleur-or', slot: 'mpcouleur', name: 'Or', price: 150, blurb: 'Avec un reflet.', mark: { fill: '#C9922B', to: '#FBE7A1' } },
+
+  { id: 'mpmotif-uni', slot: 'mpmotif', name: 'Uni', price: 0, blurb: 'Sans motif.' },
+  { id: 'mpmotif-rayures', slot: 'mpmotif', name: 'Rayures', price: 60, blurb: 'En biais.' },
+  { id: 'mpmotif-pois', slot: 'mpmotif', name: 'Pois', price: 60, blurb: 'En quinconce.' },
+  { id: 'mpmotif-damier', slot: 'mpmotif', name: 'Damier', price: 80, blurb: 'Une case sur deux.' },
+  { id: 'mpmotif-chevrons', slot: 'mpmotif', name: 'Chevrons', price: 80, blurb: 'Ils pointent vers la suite.' },
+  { id: 'mpmotif-etoiles', slot: 'mpmotif', name: 'Étoiles', price: 100, blurb: 'Pour les lectures de nuit.' },
+
+  { id: 'mpdetail-rien', slot: 'mpdetail', name: 'Aucun', price: 0, blurb: 'Le marque-page seul.' },
+  { id: 'mpdetail-perle', slot: 'mpdetail', name: 'Perle', price: 60, blurb: 'Une perle au bout d’un fil.' },
+  { id: 'mpdetail-etoile', slot: 'mpdetail', name: 'Étoile', price: 80, blurb: 'Une étoile dorée.' },
+  { id: 'mpdetail-lune', slot: 'mpdetail', name: 'Lune', price: 80, blurb: 'Un croissant doré.' },
+  { id: 'mpdetail-gland', slot: 'mpdetail', name: 'Pompon', price: 100, blurb: 'Un pompon rouge à franges.' },
 ]
 
-export const DEFAULTS: Record<Slot, string> = { shelf: 'shelf-chene', obj: 'obj-rien', scene: 'scene-pluie', acc: 'acc-jaune' }
+export const DEFAULTS: Record<Slot, string> = { shelf: 'shelf-chene', obj: 'obj-rien', scene: 'scene-pluie', acc: 'acc-jaune', mpforme: 'mpforme-ruban', mpcouleur: 'mpcouleur-surligneur', mpmotif: 'mpmotif-uni', mpdetail: 'mpdetail-rien' }
 export const itemById = (id: string | undefined) => ITEMS.find((i) => i.id === id)
 export const equippedItem = (eq: Partial<Record<Slot, string>> | undefined, slot: Slot) => itemById(eq?.[slot]) ?? itemById(DEFAULTS[slot])!
 
